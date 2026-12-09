@@ -27,12 +27,14 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
     []
   );
 
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [rotationStep, setRotationStep] = useState(0);
   const [detailMode, setDetailMode] = useState(false);
   const [detailQty, setDetailQty] = useState(1);
   const [paused, setPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
 
+  const dishCount = heroDishes.length;
+  const activeIndex = ((rotationStep % dishCount) + dishCount) % dishCount;
   const currentDish = heroDishes[activeIndex] ?? heroDishes[0];
   const bgColor = currentDish.heroTheme?.bg ?? '#7A0E2A';
 
@@ -43,13 +45,23 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
     if (prefersReduced) return;
 
     const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % heroDishes.length);
+      setRotationStep((prev) => prev + 1);
     }, 4500);
     return () => window.clearInterval(timer);
-  }, [paused, detailMode, heroDishes.length]);
+  }, [paused, detailMode]);
 
   const stepDish = (dir: 1 | -1) => {
-    setActiveIndex((prev) => (prev + dir + heroDishes.length) % heroDishes.length);
+    setRotationStep((prev) => prev + dir);
+  };
+
+  const selectDishAt = (targetIdx: number) => {
+    setRotationStep((prev) => {
+      const currentIdx = ((prev % dishCount) + dishCount) % dishCount;
+      let delta = targetIdx - currentIdx;
+      if (delta > dishCount / 2) delta -= dishCount;
+      if (delta < -dishCount / 2) delta += dishCount;
+      return prev + delta;
+    });
   };
 
   // Split title into 2 lines for dramatic contrast
@@ -57,8 +69,8 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
   const line1 = titleWords.slice(0, Math.ceil(titleWords.length / 2)).join(' ');
   const line2 = titleWords.slice(Math.ceil(titleWords.length / 2)).join(' ') || line1;
 
-  // Compute rotation angle of the circular table so active dish faces the front-left spotlight
-  const tableRotationDeg = -(activeIndex * (360 / heroDishes.length));
+  // Compute rotation angle of Layer 2 so active dish faces the front-left spotlight
+  const tableRotationDeg = -(rotationStep * (360 / dishCount));
 
   return (
     <section
@@ -290,16 +302,25 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
           </div>
         </div>
 
-        {/* Right ~58%: Huge rotating cream circular table */}
+        {/* Right ~58%: Huge 3-layer circular table */}
         <div className="lg:col-span-7 relative flex items-center justify-center lg:justify-end min-h-[380px] sm:min-h-[500px] lg:min-h-[680px]">
           <div className="relative w-[340px] h-[340px] sm:w-[500px] sm:h-[500px] lg:w-[680px] lg:h-[680px] lg:translate-x-24 xl:translate-x-28">
-            {/* Rotating cream tabletop */}
+            {/* Layer 1 (BOTTOM, STATIC): Cream table base, rim, shadow & inner linen ring */}
+            <div
+              className="absolute inset-0 z-0 rounded-full bg-[#F3E6D3] paper-grain shadow-[0_30px_90px_rgba(20,5,8,0.55)] border-[10px] border-[#E3CEB4] flex items-center justify-center"
+              aria-hidden="true"
+            >
+              <div className="w-[62%] h-[62%] rounded-full border border-[#7A0E2A]/15" />
+            </div>
+
+            {/* Layer 2 (ROTATING): Curved rim text and dishes */}
             <motion.div
+              initial={false}
               animate={{ rotate: tableRotationDeg }}
               transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full h-full rounded-full bg-[#F3E6D3] paper-grain shadow-[0_30px_90px_rgba(20,5,8,0.55)] border-[10px] border-[#E3CEB4] relative flex items-center justify-center"
+              className="absolute inset-[10px] z-10 rounded-full"
             >
-              {/* Engraved circular rim text */}
+              {/* Engraved circular rim text (slow idle spin + slider rotation) */}
               <svg
                 viewBox="0 0 500 500"
                 className="w-full h-full absolute inset-0 pointer-events-none select-none opacity-45 animate-[spin_42s_linear_infinite]"
@@ -315,29 +336,17 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                   fill="#7A0E2A"
                   fontSize="12.5"
                   fontWeight="700"
-                  letterSpacing="5.5"
+                  letterSpacing="6.0"
                 >
                   <textPath href="#tableRimPath">
-                    FIRE &amp; SMOKE · KARAHI &amp; TANDOOR · SINCE DAY ONE · IRFAN RIFFA EAST ·
+                    RIFFA ✦ SINCE ✦ KARAHI &amp; TANDOOR ✦ FIRE &amp; SMOKE ✦ RIFFA ✦ SINCE ✦ KARAHI &amp; TANDOOR ✦ FIRE &amp; SMOKE ✦
                   </textPath>
                 </text>
               </svg>
 
-              {/* Subtle inner wood/linen ring */}
-              <div className="w-[62%] h-[62%] rounded-full border border-[#7A0E2A]/15 flex items-center justify-center">
-                <div className="text-center px-4">
-                  <span className="font-urdu text-2xl sm:text-3xl text-[#7A0E2A]/75 block mb-1">
-                    ذائقہ
-                  </span>
-                  <span className="text-[10px] uppercase tracking-[0.22em] font-bold text-[#7A6A62]">
-                    {lang === 'ar' ? 'اضغط على أي طبق' : 'Tap any dish'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Signature dishes placed around the table */}
+              {/* Signature dishes placed around the table — each counter-rotates identically to stay upright */}
               {heroDishes.map((dish, idx) => {
-                const angleRad = ((idx * (360 / heroDishes.length) - 150) * Math.PI) / 180;
+                const angleRad = ((idx * (360 / dishCount) - 150) * Math.PI) / 180;
                 const radiusPct = 36; // % from center
                 const leftPct = 50 + Math.cos(angleRad) * radiusPct;
                 const topPct = 50 + Math.sin(angleRad) * radiusPct;
@@ -348,17 +357,14 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                     key={dish.id}
                     type="button"
                     onClick={(e) => {
-                      setActiveIndex(idx);
+                      selectDishAt(idx);
                       onOpenLightbox(dish, e.currentTarget.getBoundingClientRect());
                     }}
                     style={{
                       left: `${leftPct}%`,
                       top: `${topPct}%`,
-                      transform: `translate(-50%, -50%) rotate(${-tableRotationDeg}deg) scale(${
-                        isSelected ? 1.24 : 0.86
-                      })`,
                     }}
-                    className={`group/zoom absolute transition-all duration-700 cursor-zoom-in rounded-full focus-visible:outline-2 focus-visible:outline-[#F5C518] ${
+                    className={`group/zoom absolute -translate-x-1/2 -translate-y-1/2 cursor-zoom-in rounded-full focus-visible:outline-2 focus-visible:outline-[#F5C518] ${
                       isSelected ? 'z-30' : 'z-10 opacity-90 hover:opacity-100'
                     }`}
                     aria-label={
@@ -367,8 +373,14 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                         : `View larger image of ${dish.nameEn}`
                     }
                   >
-                    <div
-                      className={`relative rounded-full p-1 transition-all ${
+                    <motion.div
+                      initial={false}
+                      animate={{
+                        rotate: -tableRotationDeg,
+                        scale: isSelected ? 1.24 : 0.86,
+                      }}
+                      transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+                      className={`relative rounded-full p-1 transition-colors duration-300 ${
                         isSelected ? 'ring-4 ring-[#F5C518] bg-[#F5C518]/20' : ''
                       }`}
                     >
@@ -384,11 +396,26 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                       >
                         <ZoomIn className="w-3.5 h-3.5" />
                       </span>
-                    </div>
+                    </motion.div>
                   </button>
                 );
               })}
             </motion.div>
+
+            {/* Layer 3 (TOP, STATIC): Centre Urdu calligraphy & horizontal TAP ANY DISH */}
+            <div
+              className="pointer-events-none select-none absolute inset-[10px] z-40 flex items-center justify-center"
+              aria-hidden="true"
+            >
+              <div className="flex flex-col items-center justify-center text-center px-3">
+                <span className="font-urdu text-2xl sm:text-3xl lg:text-4xl text-[#7A0E2A]/80 leading-relaxed block mb-1">
+                  ذائقہ
+                </span>
+                <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.22em] font-bold text-[#7A0E2A]/60 whitespace-nowrap block">
+                  {lang === 'ar' ? 'اضغط على أي طبق' : 'TAP ANY DISH'}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
