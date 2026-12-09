@@ -1,0 +1,368 @@
+# PROMPT FOR GOOGLE AI STUDIO (Build mode) — Irfan Pakistani Restaurant website
+
+Copy everything below this line into Google AI Studio. Attach your menu photos and dish photos in the same message.
+
+---
+
+## 1. ROLE AND GOAL
+
+You are a senior creative front-end developer and UI/UX designer who builds award-style restaurant websites. Build a premium, fully responsive (desktop + mobile), animated, bilingual (English + Arabic) website for **Irfan Pakistani Restaurant (مطعم عرفان باكستاني)** in Riffa East, Bahrain.
+
+Match the visual style, layout and interactions of the reference video I describe in section 4 (a Chinese restaurant site called "The Wok"). Copy the **style, layout, motion and interactions only**. Do not use the name "The Wok", its logo, Chinese text or its content. Everything must be Irfan's brand, Irfan's Pakistani food, and Irfan's real menu and prices from section 7.
+
+The site must feel like a top-end food brand: bold, appetising, cinematic, smooth, and easy to order from on a phone.
+
+---
+
+## 2. TECH STACK (must follow)
+
+- React + Vite + TypeScript
+- Tailwind CSS for styling
+- Framer Motion for UI animations and page transitions
+- GSAP + ScrollTrigger for scroll animations, marquees and pinned sections
+- Lenis for smooth scrolling
+- `react-pageflip` (or a custom 3D CSS page flip) for the "Open the Book" menu
+- No backend. Orders and bookings are sent as a pre-filled WhatsApp message (see section 6).
+- All menu data in ONE editable file: `src/data/menu.ts` (typed: id, category, nameEn, nameAr, price, descEn, descAr, image, tags, spicy, veg, serves, isSignature).
+- All restaurant info (phone, address, hours, links) in `src/data/site.ts`.
+- Images in `public/images/` with clear names (e.g. `chicken-karahi.webp`). Use the photos I upload. If a dish has no photo, show a tasteful placeholder (maroon plate icon + dish name), never a broken image.
+- Clean folder structure, reusable components, a README explaining how to edit the menu, change prices and swap photos. Code must be ready to push to my GitHub repo and deploy on Vercel or Netlify.
+- Lighthouse 90+: lazy-load images, convert to WebP, `prefers-reduced-motion` support, semantic HTML, alt text on every image, SEO meta tags, Open Graph image, and `Restaurant` schema.org JSON-LD (name, address, phone, priceRange "BHD 1–5", servesCuisine "Pakistani", hours).
+
+---
+
+## 3. BRAND AND DESIGN SYSTEM
+
+**Colours (same mood as the reference):**
+- Deep maroon / wine (primary): `#7A0E2A`
+- Crimson accent: `#B0123F`
+- Dark chocolate (intro and dark sections): `#2A0A0E`
+- Warm cream / parchment (table, book pages, light sections): `#F3E6D3`
+- Off-white background: `#FBF7F2`
+- Saffron yellow (buttons, highlights, active pills): `#F5C518`
+- Text dark: `#1E1414`; muted text: `#7A6A62`
+
+**Typography:**
+- Display headings: heavy condensed uppercase (Anton or Bebas Neue), very large, tight line height. Second line of a heading is often in saffron yellow or crimson for contrast (for example "SET YOUR OWN" in maroon / "TABLE" in maroon; "FIRE" in yellow).
+- Small eyebrow labels above headings: tiny uppercase, letter-spaced, with a small icon or dash (e.g. "— THE MENU").
+- Body: Inter or DM Sans.
+- Script accent words: a brush or handwritten font for small accents (e.g. "hand-folded", "every Friday").
+- Arabic: Cairo or Tajawal. Urdu accent words (decorative only): Noto Nastaliq Urdu.
+
+**Style details:**
+- Rounded pill buttons. Primary = saffron yellow with dark text and a small round arrow icon. Secondary = outlined.
+- Cards with large radius (20–28px), soft shadows, thin cream borders.
+- Subtle paper grain texture on cream areas.
+- Maroon "ribbon" bands with wavy or torn edges between sections.
+- Food photos are always the hero: top-down dishes in round bowls, cut-out (transparent background) where possible.
+- Decorative Urdu/Arabic calligraphy words used the way the reference uses Chinese characters (e.g. ذائقہ "taste", شکریہ "thank you", کڑاہی "karahi"), in red stamps or seals.
+
+---
+
+## 4. PAGE STRUCTURE (match the reference, section by section)
+
+### 4.1 Intro preloader
+Full-screen dark chocolate/maroon gradient. Irfan logo animates in centre: letters fade up, a small flame and rising steam/spark particles above it. Tagline under it: "Authentic Pakistani Kitchen · Riffa East". Lasts about 2 seconds, then the screen splits or wipes up to reveal the hero. Same on mobile.
+
+### 4.2 Sticky navbar
+Floating rounded pill bar, maroon, centred at the top. Left: Irfan logo. Middle links: Home · Menu · Grill · Drinks · Visit (active link = yellow pill). Right: outline pill "Call 3389 1776" and yellow pill "Book a Table →". Language toggle EN / عربي. On mobile: logo, yellow "Order" button and hamburger opening a full-screen maroon menu with big condensed links.
+
+### 4.3 Hero: "rotating table" dish showcase (the main wow effect)
+- Left (about 40%): maroon panel. Eyebrow "IRFAN PAKISTANI RESTAURANT · RIFFA EAST". Giant condensed dish name in two lines (line 1 cream, line 2 saffron), e.g. "CHICKEN / KARAHI". Price "BHD 1.800". Short one-line description. Buttons "Add to my table" (yellow) and "See the menu" (outline). Small "01 / 06" counter and progress line.
+- Right (about 60%): a huge cream circular "table" viewed from above, partly off-screen, with 3–4 dishes in bowls sitting on it. Circular text engraved on the table edge slowly rotates: "FIRE & SMOKE · KARAHI & TANDOOR · SINCE DAY ONE ·".
+- Every 4–5 seconds (and on arrow click / swipe) the table **rotates** to bring the next signature dish to the front. The background colour of the left panel smoothly shifts per dish (maroon → deep brown → crimson), and the dish name animates out and in letter by letter.
+- Hero dishes: Chicken Karahi, Chicken Biryani, Mutton Karahi, Halwa Puri, Chapli Kabab, Mix Grill Meal.
+- Clicking a dish opens a **dish detail state** (as in the reference "Kung Pao Prawns" view): large dish on the table, name, price, description, "Flavour: smoky · spicy · rich", spice level (1–3 chillies), "Pairs with: Garlic Naan, Mint Raita", quantity stepper, buttons "Add to my table" and "Back to table".
+- Mobile: dish name and price on top, the table under it, swipe to rotate.
+
+### 4.4 Maroon marquee ribbon
+Full-width maroon band with wavy edges, endless horizontal scroll of condensed italic text separated by ✦:
+"CHICKEN KARAHI ✦ HALWA PURI BREAKFAST ✦ CHAPLI KABAB ✦ MUTTON HANDI ✦ FRESH MOJITOS ✦ MANGO LASSI ✦ FAMILY BIRYANI ✦"
+
+### 4.5 "SET YOUR OWN TABLE" interactive order builder (most important feature)
+- Eyebrow "— THE MENU", heading "SET YOUR OWN TABLE" (maroon, huge).
+- Category filter pills: Breakfast · Chaat & Snacks · Chicken · Mutton · Beef · Veg & Daal · Rice & Biryani · BBQ & Grill · Naan · Mojitos · Lassi · Burger.
+- Left: big round wooden/cream table seen from above.
+- Middle: list of dishes. Each row has a round dish thumbnail, name in condensed maroon caps, short grey description, price in BHD, and a round "+" button.
+- Pressing "+" makes the dish **fly onto the table** with a smooth arc animation and land as a bowl. Bowls arrange themselves neatly in a circle. A small count badge appears when the same dish is added twice. Tapping a bowl removes it.
+- Right: sticky **"YOUR TABLE" receipt card**: maroon header with "X ITEMS", order number (e.g. IR-0427), guests, "Dine-in / Takeaway / Delivery" selector, line items with price, a "Clear table" link, big TOTAL in BHD (3 decimals), yellow button "Send order on WhatsApp →", and a decorative barcode with "IRFAN · RIFFA EAST" under it (like a real receipt).
+- Below the list: "Choose by craving" row of round category icons with small food images (Breakfast, Paratha, Karahi, Biryani, BBQ, Naan, Chaat, Mojitos, Lassi, Family Deals). Active one is lifted with a white card.
+- Mobile: table on top (smaller), dish list under it, and a sticky bottom bar "Your table · 3 items · BHD 4.200 →" that opens the receipt as a bottom sheet.
+- Save the table in localStorage so it survives a refresh.
+
+### 4.6 "From our kitchen" cinematic banner
+Wide dark rounded banner with a slow, zooming background photo or video of the tandoor and karahi fire (use my uploaded photos). Text: eyebrow "— THE KITCHEN", heading "SLOW-COOKED KARAHI, TANDOOR FIRE, HOME-STYLE TASTE", one line "Fresh every day, halal, cooked the Pakistani way." Button "See the menu".
+
+### 4.7 "Dining at Irfan" photo accordion
+Heading "DINING AT IRFAN". A row of 6–7 tall image strips (food, tandoor, chai, family hall upstairs, breakfast spread). Hovering (or tapping on mobile) a strip expands it and shows a label (e.g. "Karahi", "Breakfast", "Chai", "Upstairs family hall"). On mobile it becomes a swipeable card stack with one big image.
+
+### 4.8 "OPEN THE BOOK" 3D page-flip menu
+- Heading "— THE MENU / OPEN THE BOOK" (BOOK in saffron).
+- A realistic hardcover book. Cover: dark maroon leather texture with the gold Irfan logo, "The Menu" in script, and a red Urdu seal "ذائقہ".
+- Each spread = one category. Left page: full-bleed food photo with the category name big at the bottom (e.g. "ناشتہ · BREAKFAST"). Right page: cream paper, red Urdu/Arabic stamp in the corner, category title, a one-line intro in italic, then items with name, short description, dotted leader and price in BHD.
+- Realistic page-curl flip with sound-free shadows, arrow buttons on both sides, drag to flip, and a bottom chapter bar of pills (Cover · Breakfast · Chaat · Chicken · Mutton · Beef · Veg · Rice · Grill · Naan · Drinks) to jump to any chapter.
+- Last spread: left "Irfan Family Feast" deal card; right a big red "شکریہ" (thank you), the logo, and "Thank you for eating with us."
+- Mobile: single-page flip (one page at a time), swipe to turn.
+
+### 4.9 "BOOK A TABLE" panel
+- Big maroon rounded panel. Left: warm photo of guests eating (from my uploads) with a ticket-style "YOUR TABLE" card overlay showing chosen date, time, guests and seating.
+- Right: heading "BOOK A TABLE." Then:
+  - Date chips for the next 14 days (selected = yellow).
+  - Time chips from 6:00 AM to 11:30 PM in 30-minute steps (we serve breakfast, lunch and dinner).
+  - Seating cards with small photos: "Ground floor" · "Family hall (upstairs)" · "Outdoor seating".
+  - Guests stepper (1–20), Name, Phone (+973).
+  - "Pre-order from your table" line that pulls in items from the Set Your Own Table builder.
+  - Yellow button "Request my table →" sends a pre-filled WhatsApp message (see section 6).
+- Mobile: full-width stacked layout, same steps.
+
+### 4.10 Big scrolling statement text
+Between sections, huge outlined and filled condensed words that slide horizontally on scroll in opposite directions: "SERIOUSLY DESI ✦ PROPER KARAHI ✦ FRESH NAAN ✦" and "DANGEROUSLY DELICIOUS ✦".
+
+### 4.11 "WILDLY REFRESHING" drinks carousel
+Heading "THE MOJITO & LASSI BAR". Then "MUCH TOO DELICIOUS." with tilted tall cards numbered 01, 02, 03… each with a drink photo, drink name in condensed caps over the image (e.g. "FRESH MANGO MOJITO", "ROSE LASSI", "BLUE LAGOON"), price, and a "+" button. Cards fan out and straighten on hover; drag/swipe horizontally.
+
+### 4.12 Offers slider
+Rounded maroon promo banners that auto-slide with dots:
+- "Special offer this week" (editable text in site.ts).
+- "Breakfast every day: Halwa Puri, Paratha, Paya, Chana".
+- "Family Biryani: Large Chicken Biryani serves 4 — BHD 6.500".
+- "Chicken Karahi 1 Kg — BHD 5.000".
+- "Monthly mess / meal plan — ask us on WhatsApp".
+- "Catering for events and gatherings".
+
+### 4.13 "EVERY MEAL HAS A MOMENT" panel
+Maroon panel, heading "EVERY MEAL HAS A MOMENT." in white, small yellow eyebrow "AT IRFAN, ALL DAY". Horizontal cards with photo, small day/time tag and title: "Morning: Halwa Puri & Paratha", "Lunch: Karahi & Biryani", "Evening: Chai & Chaat", "Night: BBQ & Grill", "Weekend: Family Feast", "Late-night bites". Each card has a "+" that opens the matching menu category.
+
+### 4.14 "TANDOOR & KARAHI" split slider
+Wide rounded media box split down the middle with a draggable round handle (before/after slider). Left side: tandoor/BBQ photo with huge glowing word "FIRE" (orange-yellow gradient). Right: karahi/handi photo with huge white word "SPICE". Centre heading "TWO STATIONS. ONE KITCHEN." with "ONE KITCHEN." in saffron, and a yellow pill "Book a table". Behind it, giant outlined background text scrolling: "TANDOOR ✦ KARAHI ✦ ORDER SINCE DAY ONE ✦".
+
+### 4.15 Real customer reviews
+Heading "WHAT OUR GUESTS SAY". Swipeable cards with a five-star row, short quote and first name, labelled "Google review". Use ONLY these real quotes (do not invent reviews or a star rating):
+- "Excellent service, delicious food. Their paratha is a must try." — Omer F.
+- "Tandoori tikka leg spicy and falooda were excellent." — Manish B.
+- "The food is like my home, very tasty. Staff is friendly." — Haroon Z.
+- "Very good food quality and service. I ordered chicken qorma, it's really delicious." — Naseem B.
+- "Really very good food, biryani was delicious." — Qadar M.
+- "A very budget-friendly restaurant, ideal for breakfast." — Banaras B.
+- "Always best taste, good conversation and on-time delivery." — Abdul Z.
+Button: "Read all reviews on Google" (link set in site.ts).
+
+### 4.16 Footer
+Big maroon footer with a cream wavy top edge. Heading "LET'S SHARE A MEAL TOGETHER." with the logo. Columns:
+- Visit: Bldg 423, Road 83, Block 907, Riffa East, Bahrain · Plus code 4H8F+CJ Riffa · "Get directions" button (Google Maps link).
+- Hours: Open daily, closes 11:50 PM (editable).
+- Contact: 3389 1776 · WhatsApp · Instagram.
+- Services: Dine-in · Drive-through · Takeaway · Delivery · No-contact delivery · Catering · Outdoor seating.
+- Good to know: 100% Halal · Family friendly · Kids' menu · Free parking · Wi-Fi · Wheelchair accessible · Cards and NFC payments accepted.
+- Embedded small Google Map.
+Bottom line: "© 2026 Irfan Pakistani Restaurant. All rights reserved." Floating round WhatsApp button bottom-right on all pages.
+
+---
+
+## 5. MOTION RULES (to feel like the reference)
+- Smooth Lenis scroll everywhere.
+- Headings reveal with a mask: words slide up from below, slight stagger.
+- Images scale from 1.1 to 1 and fade in as they enter.
+- Section transitions use maroon wavy bands.
+- Hover on cards: lift 6px, shadow grows, image zooms 1.05.
+- Buttons: arrow icon slides right on hover; pressed state scales 0.97.
+- Dish "fly to table" uses a curved path and a small bounce on landing.
+- Respect `prefers-reduced-motion`: turn off big motion, keep fades.
+- 60fps on mid-range phones: animate only transform and opacity.
+
+---
+
+## 6. WHATSAPP ORDER AND BOOKING
+Use `https://wa.me/97333891776?text=` with URL-encoded text (put the number in site.ts so I can change it).
+
+Order message format:
+```
+Hello Irfan Pakistani Restaurant 👋
+New order (IR-0427) – Takeaway
+• 2 × Chicken Karahi – BHD 3.600
+• 4 × Plain Naan – BHD 0.800
+• 1 × Mango Lassi – BHD 1.500
+Total: BHD 5.900
+Name: ___  Phone: ___
+```
+
+Booking message format:
+```
+Hello, I'd like to book a table 🍽️
+Date: Thu 10 Dec · Time: 8:00 PM
+Guests: 4 · Seating: Family hall (upstairs)
+Name: ___ · Phone: ___
+Pre-order: (items, if any)
+```
+
+---
+
+## 7. MENU DATA (use exactly these names and prices; currency BHD with 3 decimals)
+Write short, appetising Arabic descriptions by translating the English ones. Items marked ⚠️ have no price yet: show "Ask us" instead of a price, and keep a `price: null` in the data so I can fill it in later.
+
+**Breakfast | الفطور**
+- Plain Paratha | باراثا عادي | 0.200 | Flaky whole-wheat flatbread, pan-fried in ghee.
+- Potato Paratha | باراثا البطاطس | 0.300 | Whole-wheat paratha stuffed with spiced potato, golden and crisp.
+- Chicken Paratha with Mint Sauce | باراثا الدجاج مع صلصة النعناع | 0.500 | Flaky paratha with spiced chicken and fresh mint sauce.
+- Egg Paratha | باراثا البيض | 0.700 | Anda paratha, a classic South Asian breakfast.
+- Mooli Paratha | مولي باراثا | 0.700 | Stuffed with spiced grated white radish, served with yogurt or pickle.
+- Gobi Paratha | جوبي باراثا | 0.700 | Stuffed with spiced cauliflower, ginger and green chilli.
+- Halwa Puri | حلوى بوري | 1.200 | Fluffy fried puri with sweet semolina halwa, chana and potato bhujia. (Signature)
+- Paya | بايا | 1.500 | Slow-cooked trotters in a rich, collagen-rich curry. Best with naan.
+- Chana Masala | شانا ماسالا | 1.000 | Chickpeas simmered in a tangy spiced tomato-onion gravy.
+- Qeema | قيمة | ⚠️ | Minced meat sautéed with onions, tomatoes and aromatic spices.
+- Omelette with Veg | أومليت بالخضار | 0.600 | Fluffy omelette with fresh vegetables.
+- Burji Eggs | بيض برجي | 1.000 | Spicy scrambled eggs with onion, tomato, green chilli and masala.
+- Tomato Egg | بيض بالطماطم | 1.000 | Soft scrambled eggs with jammy sautéed tomatoes.
+- Crumble Egg | بيضة مفتتة | 0.800 | Breaded, fried egg — crispy outside, soft inside.
+- Fried Egg | بيض مقلي | 0.200
+- Boiled Egg | بيضة مسلوقة | 0.200
+- French Toast (3 pcs) | خبز فرنسي محمص (3 قطع) | 1.000 | Thick bread dipped in egg, milk, cinnamon and vanilla.
+- Pancakes (3 pcs) | بان كيك (3 قطع) | 1.000 | Soft, fluffy griddle pancakes.
+
+**Chaat & Snacks | الشات والمقبلات**
+- Keema Samosa (4 pcs) | سمبوسة كيمة | 1.000 | Crispy pastry with spiced minced meat.
+- Pakistani Chicken Samosa (4 pcs) | سمبوسة دجاج باكستانية | 1.000 | Crispy pastry with spiced chicken, onion and herbs.
+- Pakistani Potato Samosa (5 pcs) | سمبوسة البطاطس الباكستانية | 1.000 | Spiced potato, peas and green chilli in crisp pastry.
+- Samosa Chaat | سمبوسة شات | 1.000 | Samosa topped with chutneys and spices.
+- Chana Chaat | شانا شات | 0.800 | Tangy spiced chickpea snack.
+- Aloo Tikki | ألو تيكي | 0.200 | Potato patty with tangy sauce.
+- Aloo Tikki Chaat | ألو تيكي شات | 0.800 | Potato patties with tangy, spicy chaat toppings.
+- Dahi Bhalla | داهي بهالا | 0.800 | Soft lentil dumplings in yogurt with tamarind chutney.
+- Gol Gappay | قول قبي | 1.000 | Crispy pani puri with potato, chutneys and spiced water.
+- Creamy Fruit Chaat | سلطة الفواكه الكريمية | 1.000 | Tangy, creamy fruit chaat.
+- Chicken Pakora | باكورا دجاج | 2.000 | Crispy chicken pakora with tamarind chutney and mint yogurt.
+- Mix Vegetable Pakoray | باكورا الخضار المشكلة | 1.000 | Crispy gram-flour vegetable fritters with chutney and yogurt dip.
+- Raita | رايتا | 1.000 | Creamy yogurt with fresh herbs and spices.
+- Cucumber Raita | رايتا الخيار | 1.000 | Cooling yogurt with cucumber.
+
+**Chicken | الدجاج**
+- Chicken Karahi | دجاج كراهي | 1.800 | Spicy, thick tomato gravy with ginger, garlic and green chilli. (Signature)
+- Chicken Karahi 1 Kg | دجاج كراهي 1 كجم | 5.000 | Family-size traditional karahi.
+- Chicken Shinwari Karahi | دجاج شينواري كراهي | 1.800 | Pashtun-style, minimal spice, rich meaty flavour.
+- Chicken Charchi Karahi | دجاج شارشي كراهي | 2.000 | Traditional karahi with a rich charchi finish.
+- Chicken Handi | هاندي دجاج | 2.500 | Creamy, mildly spiced clay-pot curry. With 2 roti, mint chutney and salad.
+- White Chicken Handi | هاندي دجاج أبيض | 2.600 | Slow-cooked in yogurt, cashew and mild spices.
+- Chicken Korma | دجاج كورما | 1.500 | Creamy curry with onion, nuts and yogurt. With 2 roti, chutney and salad.
+- White Chicken Korma | دجاج أبيض كورما | 2.000 | Mild, luxurious white curry with coconut cream.
+- Chicken Curry | كاري دجاج | 1.800 | Classic home-style chicken curry.
+- Chicken Tawa | تاوا دجاج | 2.000 | Cooked on a hot tawa. With 2 roti, mint chutney and salad.
+- Chicken Haleem | حليم دجاج | 1.800 | Slow-cooked chicken and lentils. With 2 roti.
+- Nargisi Kofta | كفتة نرجسي | 1.800 | Egg-stuffed meatballs in rich curry. With 2 roti, chutney and salad.
+
+**Mutton | لحم الضأن**
+- Mutton Karahi | كراهي لحم الضأن | 2.200 | Tender mutton cooked karahi-style. Served with roti. (Signature)
+- Mutton Handi | هاندي لحم الضأن | 2.500 | Rich, slow-cooked clay-pot curry with yogurt and tomato.
+- Mutton Korma | كورما لحم الضأن | 2.200 | With 2 roti, mint chutney and salad.
+- Mutton Curry | كاري لحم الضأن | 2.200 | Classic slow-cooked mutton curry.
+- Mutton Meat Kabab | كباب لحم الضأن | ⚠️ | Spiced mutton kebab with rice and fresh roti.
+
+**Beef | لحم البقر**
+- Beef Nihari | نيهاري لحم بقري | 1.500 | Slow-cooked beef shank stew with bone marrow. (Signature)
+- Beef Karahi | كراهي لحم البقر | 1.800 | With 2 roti, chutney and salad.
+- Beef Handi | هاندي لحم بقري | 2.000 | Creamy clay-pot beef curry with yogurt and cream.
+- Beef Curry | كاري لحم بقري | 1.800 | Seared beef simmered with onion, tomato and garam masala.
+
+**Veg & Daal | الخضار والدال**
+- Aloo Gobi Masala | ألو غوبي ماسالا | 1.000 | Potato and cauliflower with aromatic spices.
+- Aloo Gobi Curry | ألو غوبي كاري | 1.350
+- Mixed Vegetable Curry | كاري الخضار المشكلة | 1.350 | Seasonal vegetables with herbs and spices.
+- Aloo Palak | ألو بالاك | 1.500 | Potato and spinach.
+- Karela | كاريلا | 1.500 | Bitter gourd curry. With 2 roti.
+- Keema Karela (contains meat) | كيما كاريلا | 1.500 | Minced meat with bitter gourd. With 2 roti.
+- Daal Chana Masala | دال تشانا ماسالا | 1.200 | Lentils and chickpeas, slow-cooked.
+- Daal Mash | دال ماش | 1.350 | Yellow lentils slow-cooked with spices.
+- Mix Daal Palak | مزيج دال بالاك | 1.350 | Lentils with spinach, rich in protein.
+
+**Rice & Biryani | الأرز والبرياني**
+- Chicken Biryani | برياني دجاج | 1.800 | Basmati rice, tender chicken, classic spices. (Signature)
+- Chicken Dum Biryani | دجاج دم برياني | 1.800 | Layered with saffron and caramelised onion.
+- Chicken Kabab Biryani | برياني كباب الدجاج | 1.800 | Biryani with smoky grilled chicken kebab.
+- Chicken Tikka Leg Biryani | برياني دجاج تكا فخذ | 1.600 | Smoky tandoori tikka leg on layered biryani.
+- Chicken Tikka Chest Biryani | برياني صدر دجاج تكا | 1.800 | Tikka breast on dum-cooked biryani.
+- Chicken Boneless Tikka Biryani | برياني دجاج تكا بدون عظم | 2.200
+- Beef Biryani | برياني لحم بقري | 1.800 | Saffron rice with tender beef.
+- Fish Biryani | برياني السمك | 2.000 | Shari fish in a special spice mix over fragrant rice.
+- Vegetable Biryani | برياني خضار | 1.200
+- Large Chicken Biryani (serves 4) | برياني دجاج كبير | 6.500 | Family size.
+- Kabli Plao | كابلي بلاو | 2.200 | Afghan rice with sweet carrots, raisins and tender meat.
+- Large Kabli Plao (serves 4) | كابلي بلاو كبير | 6.000 | Family size, topped with nuts and raisins.
+- Chicken Pulao | بولاو دجاج | 1.200
+- Chicken Shami Plao | دجاج شامي بلاو | 1.800 | Served with chicken shami kabab.
+- Mutton Plao | بلاو لحم الضأن | 1.800
+- Beef Plao | بلاو لحم بقري | 1.800
+- Vegetable Plao | بولاو الخضار | 1.200
+- Egg Fried Rice | أرز مقلي بالبيض | 1.500
+- Plain Rice | أرز عادي | 0.800
+
+**BBQ & Grill | المشويات**
+- Mix Grill Meal | وجبة مشويات مشكلة | 5.000 | Lamb chops, beef kabab, chicken, tikka, kidneys, steak, eggs, tomato and onion with sauce and salad. (Signature)
+- Chapli Kabab | تشابلي كباب | 1.800 | Peshawari minced-meat kebab. (Signature)
+- Shami Kebab | كباب شامي | 1.200
+- Chicken Tikka Leg | ساق دجاج تكا | 0.800
+- Chicken Tikka Chest | صدر دجاج تكا | 0.800
+- Boneless Chicken Tikka | دجاج تيكا بدون عظم | 1.500
+- Chicken Malai Boti | دجاج مالاي بوتي | 2.000 | Creamy marinated chicken pieces.
+- Grilled Chicken Wings | أجنحة دجاج مشوية | 1.500
+- Fried Chicken Wings | أجنحة دجاج مقلية | ⚠️
+- Grilled Fish | سمك مشوي | 2.500
+- Lahori Fish Fry | سمك مقلي على الطريقة اللاهورية | 2.500 | White fish in spicy gram-flour batter with ajwain.
+
+**Naan & Bread | الخبز**
+- Plain Naan | نان عادي | 0.200
+- Butter Naan | نان بالزبدة | 0.500
+- Garlic Naan | نان بالثوم | 0.500
+- Roghni Naan | روغني نان | 0.500 | Glossy, soft, topped with sesame.
+- Aloo Naan | ألو نان | 0.500
+- Chicken Naan | نان دجاج | 1.000
+- Qeema Naan | نان كيما | 1.000
+
+**Mojitos & Mocktails | موهيتو ومشروبات منعشة**
+- Lime Mint Mojito | موهيتو الليمون والنعناع | 1.200 | Fresh mint, lime, brown sugar, a touch of salt, sparkling soda.
+- Classic Mojito | موهيتو كلاسيكي | 1.200
+- Virgin Mint Mojito | موهيتو بالنعناع | 1.200
+- Fresh Lemonade Mint Mojito | موهيتو الليمون الطازج بالنعناع | 1.200
+- Orange Mojito | موهيتو برتقال | 1.200
+- Fresh Mango Mojito | موهيتو المانجو الطازج | 1.200
+- Passion Fruit & Mango Mojito | موهيتو الباشن فروت والمانجو | 1.200
+- Strawberry Mojito | موهيتو الفراولة بالنعناع | 1.500
+- Blue Lagoon | بلو لاجون | 1.200
+- Piña Colada (mocktail) | بينا كولادا | 1.200 | Pineapple, coconut milk and coconut cream.
+
+**Lassi | لاسي**
+- Sweet Lassi | لاسي حلو | 1.200
+- Salty Lassi | لاسي مالح | ⚠️
+- Mango Lassi | مانجو لاسي | 1.500
+- Rose Lassi | روز لاسي | 1.500
+- Strawberry Lassi | لاسي الفراولة | 1.500
+- Dry Fruit Lassi | لاسي الفواكه الجافة | 1.000
+
+**Burger | برجر**
+- Chicken Crispy Patty Burger | برجر دجاج مقرمش | ⚠️ | Crispy golden chicken patty, lettuce, tomato and creamy sauce.
+
+---
+
+## 8. PHOTOS I AM UPLOADING
+- Match each uploaded photo to the dish with the closest name. Name the files in kebab-case after the dish.
+- Remove the background on top-down dish photos (or ask me) so they can sit on the round table in the hero and the "Set Your Own Table" builder.
+- Use my menu photos as a reference for item names and prices; if a photo shows a price that differs from section 7, keep section 7 and list the difference in the README.
+- Use restaurant, tandoor and dining photos for the kitchen banner, Dining at Irfan, Book a Table and footer.
+- Never use stock photos of people in place of my photos. Keep placeholders where a photo is missing.
+
+---
+
+## 9. ARABIC / RTL
+- EN / عربي toggle in the navbar. Arabic switches `dir="rtl"`, mirrors layouts, uses the Cairo font and shows `nameAr` / `descAr`.
+- Prices stay as "BHD 1.800" in English and "1.800 د.ب" in Arabic.
+- Remember the chosen language in localStorage.
+
+---
+
+## 10. FINAL CHECKLIST BEFORE YOU FINISH
+- Every section from 4.1 to 4.16 is built and works on desktop (1440px) and mobile (390px).
+- Adding dishes, removing dishes and the WhatsApp order message all work.
+- Book a Table sends the correct WhatsApp message.
+- Book flips smoothly on desktop and mobile.
+- No "The Wok" branding, no Chinese text, no fake reviews, no fake ratings.
+- Menu and prices match section 7 exactly; ⚠️ items show "Ask us".
+- README explains how to edit `menu.ts`, `site.ts` and swap photos, and how to deploy from GitHub.

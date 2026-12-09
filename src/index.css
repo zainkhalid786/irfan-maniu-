@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+@theme {
+  --color-maroon: #7A0E2A;
+  --color-crimson: #B0123F;
+  --color-chocolate: #2A0A0E;
+  --color-cream: #F3E6D3;
+  --color-offwhite: #FBF7F2;
+  --color-saffron: #F5C518;
+  --color-ink: #1E1414;
+  --color-muted: #7A6A62;
+
+  --font-display: "Anton", "Cairo", sans-serif;
+  --font-sans: "DM Sans", "Cairo", system-ui, sans-serif;
+  --font-script: "Caveat", cursive;
+  --font-arabic: "Cairo", "DM Sans", sans-serif;
+  --font-urdu: "Noto Nastaliq Urdu", serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: auto;
+    font-family: var(--font-sans);
+    background-color: #FBF7F2;
+    color: #1E1414;
+  }
+
+  html[dir="rtl"] {
+    font-family: var(--font-arabic);
+  }
+
+  html[dir="rtl"] .font-display {
+    font-family: var(--font-arabic);
+    font-weight: 800;
+    letter-spacing: 0 !important;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+}
+
+/* Subtle paper grain texture overlay */
+.paper-grain {
+  background-image: radial-gradient(rgba(42, 10, 14, 0.045) 1px, transparent 0);
+  background-size: 16px 16px;
+}
+
+/* Marquee / infinite linear tracks */
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 34s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Outline statement typography */
+.text-outline-maroon {
+  color: transparent;
+  -webkit-text-stroke: 2px #7A0E2A;
+}
+
+.text-outline-cream {
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(243, 230, 211, 0.28);
+}
+
+/* 3D Book perspective helpers */
+.perspective-2000 {
+  perspective: 2200px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+}
+
+/* Hide scrollbars cleanly where custom controls exist */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Irfan Pakistani Restaurant",
+  "description": "Authentic Pakistani kitchen in Riffa East, Bahrain. Slow-cooked karahi, biryani, halwa puri breakfast, BBQ grill, interactive table builder, and WhatsApp ordering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
