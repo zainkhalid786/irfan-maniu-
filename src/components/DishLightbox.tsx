@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronLeft, ChevronRight, Plus, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { MENU_ITEMS, MenuItem } from '../data/menu';
+import { getItemsForCategory, MenuItem, MenuItemVariant } from '../data/menu';
 import { Language } from '../data/site';
 import { formatPrice } from '../utils/formatters';
 import { DishVisual } from './BrandMark';
@@ -16,7 +16,7 @@ interface DishLightboxProps {
   lang: Language;
   onClose: () => void;
   onSelectItem: (item: MenuItem) => void;
-  onAddToTable: (item: MenuItem, qty?: number) => void;
+  onAddToTable: (item: MenuItem, qty?: number, variant?: MenuItemVariant) => void;
 }
 
 export const DishLightbox: React.FC<DishLightboxProps> = ({
@@ -28,6 +28,7 @@ export const DishLightbox: React.FC<DishLightboxProps> = ({
 }) => {
   const [zoomScale, setZoomScale] = useState(1);
   const [imgError, setImgError] = useState(false);
+  const [selectedVariantLabel, setSelectedVariantLabel] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -38,10 +39,17 @@ export const DishLightbox: React.FC<DishLightboxProps> = ({
   const pinchBaseScaleRef = useRef(1);
 
   const currentItem = state?.item ?? null;
+  const activeVariant = useMemo(() => {
+    if (!currentItem?.variants?.length) return undefined;
+    return (
+      currentItem.variants.find((v) => v.labelEn === selectedVariantLabel) ??
+      currentItem.variants[0]
+    );
+  }, [currentItem, selectedVariantLabel]);
 
   const categoryItems = useMemo(() => {
     if (!currentItem) return [];
-    return MENU_ITEMS.filter((m) => m.category === currentItem.category);
+    return getItemsForCategory(currentItem.category);
   }, [currentItem]);
 
   const currentIndex = useMemo(() => {
@@ -63,10 +71,11 @@ export const DishLightbox: React.FC<DishLightboxProps> = ({
     onSelectItem(categoryItems[nextIdx]);
   }, [categoryItems, currentIndex, hasMultiple, onSelectItem]);
 
-  // Reset zoom and image error state whenever displayed dish changes
+  // Reset zoom, selected variant and image error state whenever displayed dish changes
   useEffect(() => {
     setZoomScale(1);
     setImgError(false);
+    setSelectedVariantLabel(currentItem?.variants?.[0]?.labelEn ?? null);
     pinchStartDistRef.current = null;
     pinchBaseScaleRef.current = 1;
   }, [currentItem?.id]);
@@ -294,7 +303,7 @@ export const DishLightbox: React.FC<DishLightboxProps> = ({
             className="relative max-w-[90vw] w-auto sm:min-w-[420px] sm:max-w-[680px] flex flex-col items-center text-center select-none"
           >
             {/* Large centered dish image */}
-            <div className="relative max-w-[90vw] max-h-[80vh] flex items-center justify-center overflow-hidden rounded-[24px]">
+            <div className="relative max-w-[90vw] max-h-[80vh] flex items-center justify-center">
               <div
                 style={{
                   transform: `scale(${zoomScale})`,
@@ -311,7 +320,7 @@ export const DishLightbox: React.FC<DishLightboxProps> = ({
                     loading="lazy"
                     referrerPolicy="no-referrer"
                     onError={() => setImgError(true)}
-                    className="max-w-[90vw] max-h-[52vh] sm:max-h-[64vh] lg:max-h-[68vh] w-auto h-auto object-contain rounded-[24px] shadow-[0_24px_65px_rgba(0,0,0,0.55)]"
+                    className="max-w-[90vw] max-h-[52vh] sm:max-h-[64vh] lg:max-h-[68vh] w-auto h-auto object-contain drop-shadow-[0_24px_48px_rgba(0,0,0,0.55)]"
                   />
                 ) : (
                   <div className="p-4 bg-[#F3E6D3] rounded-[24px] shadow-[0_24px_65px_rgba(0,0,0,0.55)]">
@@ -347,7 +356,7 @@ export const DishLightbox: React.FC<DishLightboxProps> = ({
 
               <div className="flex items-center justify-center gap-3 mt-2">
                 <span className="font-bold text-base sm:text-lg text-[#F5C518] tabular-nums">
-                  {formatPrice(currentItem.price, lang)}
+                  {formatPrice(activeVariant ? activeVariant.price : currentItem.price, lang)}
                 </span>
                 {hasMultiple && currentIndex !== -1 && (
                   <>
@@ -361,6 +370,30 @@ export const DishLightbox: React.FC<DishLightboxProps> = ({
                 )}
               </div>
 
+              {currentItem.variants && currentItem.variants.length > 0 && (
+                <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
+                  {currentItem.variants.map((variant) => {
+                    const selected = activeVariant?.labelEn === variant.labelEn;
+                    return (
+                      <button
+                        key={variant.labelEn}
+                        type="button"
+                        onClick={() => setSelectedVariantLabel(variant.labelEn)}
+                        aria-pressed={selected}
+                        className={`px-3 py-1 rounded-full text-xs font-bold tabular-nums border transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-[#F5C518] text-[#1E1414] border-[#F5C518]'
+                            : 'bg-[#2A0A0E]/60 text-[#F3E6D3] border-[#F3E6D3]/30 hover:border-[#F5C518]'
+                        }`}
+                      >
+                        {lang === 'ar' ? variant.labelAr : variant.labelEn} ·{' '}
+                        {variant.price.toFixed(3)}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <p className="text-xs sm:text-sm text-[#F3E6D3]/85 leading-relaxed mt-2 max-w-md mx-auto">
                 {lang === 'ar' ? currentItem.descAr : currentItem.descEn}
               </p>
@@ -369,7 +402,7 @@ export const DishLightbox: React.FC<DishLightboxProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    onAddToTable(currentItem, 1);
+                    onAddToTable(currentItem, 1, activeVariant);
                     onClose();
                   }}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#F5C518] text-[#1E1414] font-bold text-sm hover:bg-[#ffe055] active:scale-[0.97] transition-all cursor-pointer shadow-lg"

@@ -1,5 +1,9 @@
 import { Language, SITE_DATA } from '../data/site';
-import { MenuItem } from '../data/menu';
+import { MenuItem, MenuItemVariant } from '../data/menu';
+
+export function formatVariantCartKey(itemId: string, variant?: MenuItemVariant): string {
+  return variant ? `${itemId}::${variant.labelEn}` : itemId;
+}
 
 export type DeliveryPaymentMethod = 'Cash on delivery' | 'Card on delivery';
 
@@ -217,18 +221,20 @@ export function buildOrderWhatsAppUrl(params: {
   guests: number;
   customerName: string;
   customerPhone: string;
-  items: { item: MenuItem; qty: number }[];
+  items: { item: MenuItem; qty: number; variant?: MenuItemVariant }[];
   total: number;
   hasAskUsItems: boolean;
   deliveryAddress?: DeliveryAddress;
   deliveryFeeEstimate?: DeliveryFeeEstimate;
   paymentMethod?: DeliveryPaymentMethod;
 }): string {
-  const lines = params.items.map(({ item, qty }) => {
-    if (item.price === null) {
-      return `• ${qty} × ${item.nameEn} – Ask price`;
+  const lines = params.items.map(({ item, qty, variant }) => {
+    const unitPrice = variant ? variant.price : item.price;
+    const variantSuffix = variant ? ` (${variant.labelEn})` : '';
+    if (unitPrice === null) {
+      return `• ${qty} × ${item.nameEn}${variantSuffix} – Ask price`;
     }
-    return `• ${qty} × ${item.nameEn} – BHD ${(item.price * qty).toFixed(3)}`;
+    return `• ${qty} × ${item.nameEn}${variantSuffix} – BHD ${(unitPrice * qty).toFixed(3)}`;
   });
 
   if (params.orderType === 'Delivery' && params.deliveryAddress) {
@@ -290,12 +296,15 @@ export function buildBookingWhatsAppUrl(params: {
   tableNumber?: number | null;
   name: string;
   phone: string;
-  preOrderItems: { item: MenuItem; qty: number }[];
+  preOrderItems: { item: MenuItem; qty: number; variant?: MenuItemVariant }[];
 }): string {
   const preOrderText =
     params.preOrderItems.length > 0
       ? params.preOrderItems
-          .map(({ item, qty }) => `${qty}× ${item.nameEn}`)
+          .map(
+            ({ item, qty, variant }) =>
+              `${qty}× ${item.nameEn}${variant ? ` (${variant.labelEn})` : ''}`
+          )
           .join(', ')
       : 'None';
 

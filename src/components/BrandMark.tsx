@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Utensils } from 'lucide-react';
 import { CategoryId, MenuItem } from '../data/menu';
 import { Language } from '../data/site';
@@ -112,8 +112,20 @@ function getBowlPalette(item: Pick<MenuItem, 'id' | 'category'>) {
   if (item.category === 'mojitos') {
     return { base: '#22C55E', swirl: '#15803D', accent: '#FEF08A', highlight: '#DCFCE7', bowl: '#14532D' };
   }
+  if (item.category === 'fresh-juices') {
+    return { base: '#F59E0B', swirl: '#D97706', accent: '#22C55E', highlight: '#FEF08A', bowl: '#78350F' };
+  }
+  if (item.category === 'shakes') {
+    return { base: '#F472B6', swirl: '#DB2777', accent: '#FEF08A', highlight: '#FCE7F3', bowl: '#701A75' };
+  }
+  if (item.category === 'tea') {
+    return { base: '#C68B59', swirl: '#8B5A2B', accent: '#22C55E', highlight: '#F3E6D3', bowl: '#3D1E17' };
+  }
   if (item.category === 'lassi') {
     return { base: '#FAF5EB', swirl: '#EADBC8', accent: '#D97706', highlight: '#FFFFFF', bowl: '#4A1D24' };
+  }
+  if (item.category === 'sweets' || item.category === 'ice-cream') {
+    return { base: '#E59A24', swirl: '#B45309', accent: '#F3E6D3', highlight: '#FEF3C7', bowl: '#5A1B24' };
   }
   if (item.category === 'grill') {
     return { base: '#7C2D12', swirl: '#451A03', accent: '#16A34A', highlight: '#DC2626', bowl: '#291513' };
@@ -121,10 +133,18 @@ function getBowlPalette(item: Pick<MenuItem, 'id' | 'category'>) {
   if (item.category === 'naan' || id.includes('paratha')) {
     return { base: '#E3B26C', swirl: '#B87A35', accent: '#FFF3D6', highlight: '#F6D59B', bowl: '#3D1E17' };
   }
-  if (item.category === 'veg' || item.category === 'chaat') {
+  if (item.category === 'salads' || item.category === 'vegetable') {
+    return { base: '#4D7C0F', swirl: '#365314', accent: '#EF4444', highlight: '#BEF264', bowl: '#2C1814' };
+  }
+  if (
+    item.category === 'daal' ||
+    item.category === 'chaat' ||
+    item.category === 'soup' ||
+    item.category === 'appetizers'
+  ) {
     return { base: '#C2591B', swirl: '#8C3812', accent: '#4CAF50', highlight: '#F5B041', bowl: '#2C1814' };
   }
-  // Karahi / Handi / Curry default
+  // Karahi / Handi / Curry / Chinese / Pasta default
   return { base: '#B5341B', swirl: '#7F1D1D', accent: '#3FA34D', highlight: '#F59E0B', bowl: '#241415' };
 }
 
@@ -146,11 +166,15 @@ export const DishVisual: React.FC<DishVisualProps> = ({
   const [imgError, setImgError] = useState(false);
   const dishName = lang === 'ar' ? item.nameAr : item.nameEn;
 
+  useEffect(() => {
+    setImgError(false);
+  }, [item.image]);
+
   if (item.image && !imgError) {
     if (variant === 'placeholder') {
       return (
         <div
-          className={`${sizeClass} rounded-2xl bg-[#FBF7F2] border border-[#7A0E2A]/10 flex items-center justify-center p-1 shrink-0 overflow-hidden`}
+          className={`${sizeClass} bg-transparent flex items-center justify-center p-0.5 shrink-0`}
         >
           <img
             src={item.image}
@@ -158,7 +182,7 @@ export const DishVisual: React.FC<DishVisualProps> = ({
             loading="lazy"
             referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
-            className="w-full h-full object-contain drop-shadow-[0_4px_8px_rgba(30,20,20,0.18)]"
+            className="w-full h-full object-contain drop-shadow-[0_4px_10px_rgba(30,20,20,0.2)]"
           />
         </div>
       );
@@ -264,7 +288,11 @@ export const DishVisual: React.FC<DishVisualProps> = ({
             <circle cx="102" cy="100" r="4" fill="#3FA34D" />
             <circle cx="114" cy="90" r="3.5" fill="#FFF7E6" />
           </g>
-        ) : category === 'mojitos' || category === 'lassi' ? (
+        ) : category === 'mojitos' ||
+          category === 'lassi' ||
+          category === 'fresh-juices' ||
+          category === 'shakes' ||
+          category === 'tea' ? (
           <g>
             <circle cx="100" cy="100" r="72" fill={palette.base} />
             <circle cx="100" cy="100" r="56" fill={palette.highlight} opacity="0.35" />

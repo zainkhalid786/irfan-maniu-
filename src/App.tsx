@@ -4,7 +4,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2 } from 'lucide-react';
-import { CategoryId, MENU_ITEMS, MenuItem } from './data/menu';
+import { CategoryId, MENU_ITEMS, MenuItem, MenuItemVariant } from './data/menu';
 import { Language } from './data/site';
 import { Preloader } from './components/Preloader';
 import { Navbar } from './components/Navbar';
@@ -22,6 +22,7 @@ import {
   DeliveryAddress,
   DeliveryPaymentMethod,
   EMPTY_DELIVERY_ADDRESS,
+  formatVariantCartKey,
 } from './utils/formatters';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -135,7 +136,7 @@ export default function App() {
 
   const [preloaderDone, setPreloaderDone] = useState(false);
   const [activeSection, setActiveSection] = useState('hero');
-  const [activeCategory, setActiveCategory] = useState<CategoryId>('chicken');
+  const [activeCategory, setActiveCategory] = useState<CategoryId>('tea');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -143,13 +144,35 @@ export default function App() {
     try {
       const raw = localStorage.getItem(STORAGE_TABLE_KEY);
       if (!raw) return [];
-      const parsed: { id: string; qty: number }[] = JSON.parse(raw);
+      const parsed: { id: string; qty: number; variantLabelEn?: string }[] = JSON.parse(raw);
       return parsed
-        .map(({ id, qty }) => {
+        .map(({ id, qty, variantLabelEn }): TableOrderItem | null => {
+          if (qty <= 0) return null;
+          // Migrate legacy standalone chicken-karahi-1kg cart entries
+          if (id === 'chicken-karahi-1kg') {
+            const karahi = MENU_ITEMS.find((m) => m.id === 'chicken-karahi');
+            const fullKg = karahi?.variants?.find((v) => v.labelEn === 'Full Kg') ?? karahi?.variants?.[0];
+            if (!karahi) return null;
+            return {
+              cartKey: formatVariantCartKey(karahi.id, fullKg),
+              item: karahi,
+              qty,
+              variant: fullKg,
+            };
+          }
           const item = MENU_ITEMS.find((m) => m.id === id);
-          return item && qty > 0 ? { item, qty } : null;
+          if (!item) return null;
+          const variant = item.variants?.length
+            ? item.variants.find((v) => v.labelEn === variantLabelEn) ?? item.variants[0]
+            : undefined;
+          return {
+            cartKey: formatVariantCartKey(item.id, variant),
+            item,
+            qty,
+            variant,
+          };
         })
-        .filter((x): x is TableOrderItem => Boolean(x));
+        .filter((x): x is TableOrderItem => x !== null);
     } catch {
       return [];
     }
@@ -181,6 +204,7 @@ export default function App() {
       const compact = tableItems.map((entry) => ({
         id: entry.item.id,
         qty: entry.qty,
+        ...(entry.variant ? { variantLabelEn: entry.variant.labelEn } : {}),
       }));
       localStorage.setItem(STORAGE_TABLE_KEY, JSON.stringify(compact));
     } catch {
@@ -288,17 +312,24 @@ export default function App() {
   }, []);
 
   const handleAddToTable = useCallback(
-    (item: MenuItem, qty = 1) => {
+    (item: MenuItem, qty = 1, variant?: MenuItemVariant) => {
+      const resolvedVariant = variant ?? item.variants?.[0];
+      const cartKey = formatVariantCartKey(item.id, resolvedVariant);
+
       setTableItems((prev) => {
-        const existing = prev.find((e) => e.item.id === item.id);
+        const existing = prev.find((e) => e.cartKey === cartKey);
         if (existing) {
           return prev.map((e) =>
-            e.item.id === item.id ? { ...e, qty: e.qty + qty } : e
+            e.cartKey === cartKey ? { ...e, qty: e.qty + qty } : e
           );
         }
-        return [...prev, { item, qty }];
+        return [...prev, { cartKey, item, qty, variant: resolvedVariant }];
       });
-      const label = lang === 'ar' ? item.nameAr : item.nameEn;
+      const baseLabel = lang === 'ar' ? item.nameAr : item.nameEn;
+      const variantLabel = resolvedVariant
+        ? ` (${lang === 'ar' ? resolvedVariant.labelAr : resolvedVariant.labelEn})`
+        : '';
+      const label = `${baseLabel}${variantLabel}`;
       showToast(
         lang === 'ar'
           ? `تمت إضافة ${label} إلى طاولتك`
@@ -308,18 +339,18 @@ export default function App() {
     [lang, showToast]
   );
 
-  const handleUpdateQty = useCallback((itemId: string, delta: number) => {
+  const handleUpdateQty = useCallback((cartKey: string, delta: number) => {
     setTableItems((prev) =>
       prev
         .map((e) =>
-          e.item.id === itemId ? { ...e, qty: e.qty + delta } : e
+          e.cartKey === cartKey ? { ...e, qty: e.qty + delta } : e
         )
         .filter((e) => e.qty > 0)
     );
   }, []);
 
-  const handleRemoveItem = useCallback((itemId: string) => {
-    setTableItems((prev) => prev.filter((e) => e.item.id !== itemId));
+  const handleRemoveItem = useCallback((cartKey: string) => {
+    setTableItems((prev) => prev.filter((e) => e.cartKey !== cartKey));
   }, []);
 
   const handleClearTable = useCallback(() => {
@@ -444,6 +475,7 @@ export default function App() {
           lang={lang}
           onAddToTable={handleAddToTable}
           onOpenLightbox={handleOpenLightbox}
+          onSelectCategory={setActiveCategory}
         />
 
         <BookATable lang={lang} tableItems={tableItems} />

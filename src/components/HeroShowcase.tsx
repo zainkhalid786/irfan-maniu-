@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, ArrowRight, Flame, Minus, Plus, UtensilsCrossed, ZoomIn } from 'lucide-react';
-import { HERO_SIGNATURE_IDS, MENU_ITEMS, MenuItem } from '../data/menu';
+import { HERO_SIGNATURE_IDS, MENU_ITEMS, MenuItem, MenuItemVariant } from '../data/menu';
 import { Language } from '../data/site';
 import { formatPrice } from '../utils/formatters';
 import { DishVisual } from './BrandMark';
 
 interface HeroShowcaseProps {
   lang: Language;
-  onAddToTable: (item: MenuItem, qty?: number) => void;
+  onAddToTable: (item: MenuItem, qty?: number, variant?: MenuItemVariant) => void;
   onSeeMenu: () => void;
   onOpenLightbox: (item: MenuItem, rect: DOMRect) => void;
 }

@@ -1,9 +1,11 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowRight,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   LocateFixed,
   MapPin,
   Minus,
@@ -17,9 +19,12 @@ import {
 } from 'lucide-react';
 import {
   CategoryId,
+  getCategoryDisplayName,
+  getItemsForCategory,
   MENU_CATEGORIES,
   MENU_ITEMS,
   MenuItem,
+  MenuItemVariant,
 } from '../data/menu';
 import { Language, SITE_DATA } from '../data/site';
 import {
@@ -30,13 +35,16 @@ import {
   DeliveryFieldKey,
   DeliveryPaymentMethod,
   formatPrice,
+  formatVariantCartKey,
   validateDeliveryAddress,
 } from '../utils/formatters';
 import { DishVisual } from './BrandMark';
 
 export interface TableOrderItem {
+  cartKey: string;
   item: MenuItem;
   qty: number;
+  variant?: MenuItemVariant;
 }
 
 interface FlyingOrb {
@@ -55,9 +63,9 @@ interface TableBuilderProps {
   activeCategory: CategoryId;
   onSelectCategory: (cat: CategoryId) => void;
   tableItems: TableOrderItem[];
-  onAddItem: (item: MenuItem, qty?: number) => void;
-  onUpdateQty: (itemId: string, delta: number) => void;
-  onRemoveItem: (itemId: string) => void;
+  onAddItem: (item: MenuItem, qty?: number, variant?: MenuItemVariant) => void;
+  onUpdateQty: (cartKey: string, delta: number) => void;
+  onRemoveItem: (cartKey: string) => void;
   onClearTable: () => void;
   orderNumber: string;
   orderType: OrderMode;
@@ -78,6 +86,192 @@ interface TableBuilderProps {
 }
 
 const TABLE_NUMBERS = Array.from({ length: 20 }, (_, i) => i + 1);
+
+function useCategoryRowScroll(
+  activeCategory: CategoryId,
+  lang: Language,
+  itemRefs: React.MutableRefObject<Partial<Record<CategoryId, HTMLButtonElement | null>>>
+) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
+  const dragStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startScrollLeft: number;
+    moved: boolean;
+  }>({ active: false, startX: 0, startScrollLeft: 0, moved: false });
+  const suppressNextClickRef = useRef(false);
+
+  const updateOverflow = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const cRect = el.getBoundingClientRect();
+    if (cRect.width <= 0) return;
+
+    const firstBtn = itemRefs.current[MENU_CATEGORIES[0].id];
+    const lastBtn = itemRefs.current[MENU_CATEGORIES[MENU_CATEGORIES.length - 1].id];
+    if (!firstBtn || !lastBtn) {
+      const hasMore = el.scrollWidth - el.clientWidth > 2;
+      setOverflow(
+        lang === 'ar'
+          ? { left: hasMore, right: false }
+          : { left: false, right: hasMore }
+      );
+      return;
+    }
+
+    const firstRect = firstBtn.getBoundingClientRect();
+    const lastRect = lastBtn.getBoundingClientRect();
+    const minLeft = Math.min(firstRect.left, lastRect.left);
+    const maxRight = Math.max(firstRect.right, lastRect.right);
+
+    const nextLeft = minLeft < cRect.left - 3;
+    const nextRight = maxRight > cRect.right + 3;
+
+    setOverflow((prev) =>
+      prev.left === nextLeft && prev.right === nextRight
+        ? prev
+        : { left: nextLeft, right: nextRight }
+    );
+  }, [itemRefs, lang]);
+
+  // Center the active category button smoothly when activeCategory or lang changes
+  useEffect(() => {
+    const el = scrollRef.current;
+    const targetBtn = itemRefs.current[activeCategory];
+    if (!el || !targetBtn) return;
+
+    let settleTimer: number | null = null;
+    const rafId = window.requestAnimationFrame(() => {
+      const cRect = el.getBoundingClientRect();
+      const bRect = targetBtn.getBoundingClientRect();
+      const delta = bRect.left + bRect.width / 2 - (cRect.left + cRect.width / 2);
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (Math.abs(delta) > 2) {
+        el.scrollBy({
+          left: delta,
+          behavior: prefersReduced ? 'auto' : 'smooth',
+        });
+      }
+      updateOverflow();
+      settleTimer = window.setTimeout(updateOverflow, 380);
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+    };
+  }, [activeCategory, lang, itemRefs, updateOverflow]);
+
+  // Keep arrow visibility & fade edges updated on scroll and viewport resize
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    updateOverflow();
+    const onScroll = () => updateOverflow();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', updateOverflow);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => updateOverflow());
+      ro.observe(el);
+    }
+
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', updateOverflow);
+      ro?.disconnect();
+    };
+  }, [updateOverflow]);
+
+  const scrollByVisualDirection = useCallback((visualDir: -1 | 1) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const stepPx = Math.min(420, Math.max(220, Math.round(el.clientWidth * 0.65)));
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollBy({
+      left: visualDir * stepPx,
+      behavior: prefersReduced ? 'auto' : 'smooth',
+    });
+  }, []);
+
+  // Mouse drag-to-scroll without interfering with touch swipe
+  useEffect(() => {
+    const handleWindowMouseMove = (e: MouseEvent) => {
+      const st = dragStateRef.current;
+      if (!st.active || !scrollRef.current) return;
+      const dx = e.clientX - st.startX;
+      if (!st.moved && Math.abs(dx) > 5) {
+        st.moved = true;
+      }
+      if (st.moved) {
+        scrollRef.current.scrollLeft = st.startScrollLeft - dx;
+      }
+    };
+
+    const handleWindowMouseUp = () => {
+      if (!dragStateRef.current.active) return;
+      if (dragStateRef.current.moved) {
+        suppressNextClickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 60);
+      }
+      dragStateRef.current.active = false;
+      dragStateRef.current.moved = false;
+    };
+
+    window.addEventListener('mousemove', handleWindowMouseMove);
+    window.addEventListener('mouseup', handleWindowMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleWindowMouseMove);
+      window.removeEventListener('mouseup', handleWindowMouseUp);
+    };
+  }, []);
+
+  const handleMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !scrollRef.current) return;
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startScrollLeft: scrollRef.current.scrollLeft,
+      moved: false,
+    };
+  }, []);
+
+  const handleClickCapture = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressNextClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressNextClickRef.current = false;
+    }
+  }, []);
+
+  const handleWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (e.shiftKey && e.deltaY !== 0 && e.deltaX === 0) {
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    }
+  }, []);
+
+  return {
+    scrollRef,
+    overflow,
+    scrollByVisualDirection,
+    trackHandlers: {
+      onMouseDown: handleMouseDown,
+      onClickCapture: handleClickCapture,
+      onWheel: handleWheel,
+    },
+  };
+}
 
 export const TableBuilder: React.FC<TableBuilderProps> = ({
   lang,
@@ -106,9 +300,11 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
   onOpenLightbox,
 }) => {
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [allCategoriesOpen, setAllCategoriesOpen] = useState(false);
   const [flyingOrbs, setFlyingOrbs] = useState<FlyingOrb[]>([]);
   const [tableError, setTableError] = useState(false);
   const [isShaking, setIsShaking] = useState(false);
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
 
   // Delivery UI states (shared across desktop receipt card and mobile bottom sheet)
   const [isEditingAddress, setIsEditingAddress] = useState<boolean>(
@@ -124,6 +320,35 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
 
   const tableSurfaceRef = useRef<HTMLDivElement>(null);
   const shakeTimerRef = useRef<number | null>(null);
+  const allCatsWrapperRef = useRef<HTMLDivElement>(null);
+  const mobileAllCatsSheetRef = useRef<HTMLDivElement>(null);
+  const topPillRefs = useRef<Partial<Record<CategoryId, HTMLButtonElement | null>>>({});
+  const cravingCardRefs = useRef<Partial<Record<CategoryId, HTMLButtonElement | null>>>({});
+
+  const topRow = useCategoryRowScroll(activeCategory, lang, topPillRefs);
+  const cravingRow = useCategoryRowScroll(activeCategory, lang, cravingCardRefs);
+
+  // Close desktop "All" dropdown when clicking outside or pressing Escape
+  useEffect(() => {
+    if (!allCategoriesOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const inDesktopWrapper = allCatsWrapperRef.current?.contains(target) ?? false;
+      const inMobileSheet = mobileAllCatsSheetRef.current?.contains(target) ?? false;
+      if (!inDesktopWrapper && !inMobileSheet) {
+        setAllCategoriesOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAllCategoriesOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [allCategoriesOpen]);
 
   const triggerTableValidation = () => {
     setTableError(true);
@@ -201,8 +426,14 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
     );
   };
 
+  const getActiveVariant = (dish: MenuItem): MenuItemVariant | undefined => {
+    if (!dish.variants || dish.variants.length === 0) return undefined;
+    const chosenLabel = selectedVariants[dish.id];
+    return dish.variants.find((v) => v.labelEn === chosenLabel) ?? dish.variants[0];
+  };
+
   const filteredDishes = useMemo(
-    () => MENU_ITEMS.filter((m) => m.category === activeCategory),
+    () => getItemsForCategory(activeCategory),
     [activeCategory]
   );
 
@@ -214,18 +445,26 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
   const totalPrice = useMemo(
     () =>
       tableItems.reduce((sum, entry) => {
-        if (entry.item.price === null) return sum;
-        return sum + entry.item.price * entry.qty;
+        const unitPrice = entry.variant ? entry.variant.price : entry.item.price;
+        if (unitPrice === null) return sum;
+        return sum + unitPrice * entry.qty;
       }, 0),
     [tableItems]
   );
 
   const hasAskUsItems = useMemo(
-    () => tableItems.some((entry) => entry.item.price === null),
+    () =>
+      tableItems.some(
+        (entry) => (entry.variant ? entry.variant.price : entry.item.price) === null
+      ),
     [tableItems]
   );
 
-  const handleFlyAdd = (item: MenuItem, event: React.MouseEvent<HTMLButtonElement>) => {
+  const handleFlyAdd = (
+    item: MenuItem,
+    event: React.MouseEvent<HTMLButtonElement>,
+    variant?: MenuItemVariant
+  ) => {
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const btnRect = event.currentTarget.getBoundingClientRect();
     const tableRect = tableSurfaceRef.current?.getBoundingClientRect();
@@ -248,32 +487,31 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
       }, 650);
     }
 
-    onAddItem(item, 1);
+    onAddItem(item, 1, variant);
   };
 
-  // Craving shortcut row
-  const cravings: {
-    id: string;
-    labelEn: string;
-    labelAr: string;
-    category: CategoryId;
-    sampleItem: MenuItem;
-  }[] = useMemo(() => {
-    const findOrFallback = (id: string) =>
-      MENU_ITEMS.find((m) => m.id === id) ?? MENU_ITEMS[0];
-    return [
-      { id: 'c-breakfast', labelEn: 'Breakfast', labelAr: 'فطور', category: 'breakfast', sampleItem: findOrFallback('halwa-puri') },
-      { id: 'c-paratha', labelEn: 'Paratha', labelAr: 'باراثا', category: 'breakfast', sampleItem: findOrFallback('chicken-paratha-mint') },
-      { id: 'c-karahi', labelEn: 'Karahi', labelAr: 'كراهي', category: 'chicken', sampleItem: findOrFallback('chicken-karahi') },
-      { id: 'c-biryani', labelEn: 'Biryani', labelAr: 'برياني', category: 'rice', sampleItem: findOrFallback('chicken-biryani') },
-      { id: 'c-bbq', labelEn: 'BBQ', labelAr: 'مشويات', category: 'grill', sampleItem: findOrFallback('chapli-kabab') },
-      { id: 'c-naan', labelEn: 'Naan', labelAr: 'نان', category: 'naan', sampleItem: findOrFallback('garlic-naan') },
-      { id: 'c-chaat', labelEn: 'Chaat', labelAr: 'شات', category: 'chaat', sampleItem: findOrFallback('gol-gappay') },
-      { id: 'c-mojitos', labelEn: 'Mojitos', labelAr: 'موهيتو', category: 'mojitos', sampleItem: findOrFallback('fresh-mango-mojito') },
-      { id: 'c-lassi', labelEn: 'Lassi', labelAr: 'لاسي', category: 'lassi', sampleItem: findOrFallback('mango-lassi') },
-      { id: 'c-family', labelEn: 'Family Deals', labelAr: 'عروض العائلة', category: 'rice', sampleItem: findOrFallback('large-chicken-biryani') },
-    ];
-  }, []);
+  // Craving shortcut & "All" grid metadata matching Step 6 exact 23-category order
+  const cravings = useMemo(
+    () =>
+      MENU_CATEGORIES.map((cat) => {
+        const items = getItemsForCategory(cat.id);
+        const sampleItem =
+          items.find((m) => m.image && !m.image.endsWith('.webp')) ??
+          items[0] ??
+          MENU_ITEMS[0];
+        return {
+          id: `c-${cat.id}`,
+          labelEn: cat.cravingLabelEn,
+          labelAr: cat.cravingLabelAr,
+          allLabelEn: cat.labelEn,
+          allLabelAr: cat.labelAr,
+          count: items.length,
+          category: cat.id,
+          sampleItem,
+        };
+      }),
+    []
+  );
 
   const deliveryValidation = useMemo(
     () => validateDeliveryAddress(deliveryAddress, lang),
@@ -494,45 +732,54 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
                 : 'Your table is empty. Tap + on any dish to set your table.'}
             </p>
           ) : (
-            tableItems.map(({ item, qty }) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2 text-xs py-1 border-b border-dashed border-[#7A0E2A]/12 last:border-none"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-[#1E1414] truncate">
-                    {lang === 'ar' ? item.nameAr : item.nameEn}
-                  </p>
-                  <p className="text-[#7A6A62] tabular-nums">
-                    {item.price === null
-                      ? lang === 'ar'
-                        ? 'اسألنا'
-                        : 'Ask us'
-                      : formatPrice(item.price * qty, lang)}
-                  </p>
-                </div>
+            tableItems.map(({ cartKey, item, qty, variant }) => {
+              const unitPrice = variant ? variant.price : item.price;
+              const baseName = lang === 'ar' ? item.nameAr : item.nameEn;
+              const variantSuffix = variant
+                ? ` (${lang === 'ar' ? variant.labelAr : variant.labelEn})`
+                : '';
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onUpdateQty(item.id, -1)}
-                    className="w-6 h-6 rounded-full bg-[#F3E6D3] text-[#7A0E2A] flex items-center justify-center hover:bg-[#7A0E2A] hover:text-[#F3E6D3] transition-colors cursor-pointer"
-                    aria-label="Remove one"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <span className="font-bold tabular-nums w-4 text-center">{qty}</span>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateQty(item.id, 1)}
-                    className="w-6 h-6 rounded-full bg-[#F3E6D3] text-[#7A0E2A] flex items-center justify-center hover:bg-[#7A0E2A] hover:text-[#F3E6D3] transition-colors cursor-pointer"
-                    aria-label="Add one"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
+              return (
+                <div
+                  key={cartKey}
+                  className="flex items-center justify-between gap-2 text-xs py-1 border-b border-dashed border-[#7A0E2A]/12 last:border-none"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-[#1E1414] truncate">
+                      {baseName}
+                      {variantSuffix}
+                    </p>
+                    <p className="text-[#7A6A62] tabular-nums">
+                      {unitPrice === null
+                        ? lang === 'ar'
+                          ? 'اسألنا'
+                          : 'Ask us'
+                        : formatPrice(unitPrice * qty, lang)}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateQty(cartKey, -1)}
+                      className="w-6 h-6 rounded-full bg-[#F3E6D3] text-[#7A0E2A] flex items-center justify-center hover:bg-[#7A0E2A] hover:text-[#F3E6D3] transition-colors cursor-pointer"
+                      aria-label="Remove one"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <span className="font-bold tabular-nums w-4 text-center">{qty}</span>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateQty(cartKey, 1)}
+                      className="w-6 h-6 rounded-full bg-[#F3E6D3] text-[#7A0E2A] flex items-center justify-center hover:bg-[#7A0E2A] hover:text-[#F3E6D3] transition-colors cursor-pointer"
+                      aria-label="Add one"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -1295,25 +1542,173 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
           </div>
         </div>
 
-        {/* Category Filter Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-4 mb-8">
-          {MENU_CATEGORIES.map((cat) => {
-            const active = cat.id === activeCategory;
-            return (
+        {/* Category Filter Tabs + Arrows + Fade Edges + "All ▾" Grid */}
+        <div
+          ref={allCatsWrapperRef}
+          dir={lang === 'ar' ? 'rtl' : 'ltr'}
+          className="relative mb-8"
+        >
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {(lang === 'ar' ? topRow.overflow.right : topRow.overflow.left) && (
               <button
-                key={cat.id}
                 type="button"
-                onClick={() => onSelectCategory(cat.id)}
-                className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'bg-[#7A0E2A] text-[#F5C518] shadow-sm'
-                    : 'bg-[#F3E6D3]/70 text-[#1E1414] hover:bg-[#F3E6D3]'
-                }`}
+                onClick={() => topRow.scrollByVisualDirection(lang === 'ar' ? 1 : -1)}
+                aria-label={lang === 'ar' ? 'التصنيفات السابقة' : 'Previous categories'}
+                className="w-8 h-8 sm:w-10 sm:h-10 rounded-full shrink-0 bg-[#F3E6D3] text-[#7A0E2A] border border-[#7A0E2A]/30 shadow-[0_4px_12px_rgba(42,10,14,0.12)] hover:bg-[#F5C518] hover:border-[#F5C518] hover:text-[#1E1414] transition-colors flex items-center justify-center cursor-pointer"
               >
-                {lang === 'ar' ? cat.labelAr : cat.labelEn}
+                {lang === 'ar' ? (
+                  <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+                ) : (
+                  <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+                )}
               </button>
-            );
-          })}
+            )}
+
+            <div className="relative flex-1 min-w-0">
+              {topRow.overflow.left && (
+                <div
+                  className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-12 bg-gradient-to-r from-[#FBF7F2] to-transparent z-10"
+                  aria-hidden="true"
+                />
+              )}
+              {topRow.overflow.right && (
+                <div
+                  className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-12 bg-gradient-to-l from-[#FBF7F2] to-transparent z-10"
+                  aria-hidden="true"
+                />
+              )}
+
+              <div
+                ref={topRow.scrollRef}
+                {...topRow.trackHandlers}
+                className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 cursor-grab active:cursor-grabbing select-none"
+              >
+                {MENU_CATEGORIES.map((cat) => {
+                  const active = cat.id === activeCategory;
+                  return (
+                    <button
+                      key={cat.id}
+                      ref={(el) => {
+                        topPillRefs.current[cat.id] = el;
+                      }}
+                      type="button"
+                      onClick={() => onSelectCategory(cat.id)}
+                      className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                        active
+                          ? 'bg-[#7A0E2A] text-[#F5C518] shadow-sm'
+                          : 'bg-[#F3E6D3]/70 text-[#1E1414] hover:bg-[#F3E6D3]'
+                      }`}
+                    >
+                      {lang === 'ar' ? cat.labelAr : cat.labelEn}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {(lang === 'ar' ? topRow.overflow.left : topRow.overflow.right) && (
+              <button
+                type="button"
+                onClick={() => topRow.scrollByVisualDirection(lang === 'ar' ? -1 : 1)}
+                aria-label={lang === 'ar' ? 'المزيد من التصنيفات' : 'Next categories'}
+                className="w-8 h-8 sm:w-10 sm:h-10 rounded-full shrink-0 bg-[#F3E6D3] text-[#7A0E2A] border border-[#7A0E2A]/30 shadow-[0_4px_12px_rgba(42,10,14,0.12)] hover:bg-[#F5C518] hover:border-[#F5C518] hover:text-[#1E1414] transition-colors flex items-center justify-center cursor-pointer"
+              >
+                {lang === 'ar' ? (
+                  <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAllCategoriesOpen((o) => !o)}
+              aria-expanded={allCategoriesOpen}
+              aria-haspopup="dialog"
+              className={`px-3.5 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer border inline-flex items-center gap-1.5 transition-colors ${
+                allCategoriesOpen
+                  ? 'bg-[#7A0E2A] text-[#F5C518] border-[#7A0E2A]'
+                  : 'bg-[#F3E6D3] text-[#7A0E2A] border-[#7A0E2A]/30 hover:bg-[#F5C518] hover:border-[#F5C518] hover:text-[#1E1414]'
+              }`}
+            >
+              <span>{lang === 'ar' ? 'الكل' : 'All'}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${
+                  allCategoriesOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Desktop "All categories" dropdown panel (4 columns) */}
+          <AnimatePresence>
+            {allCategoriesOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                transition={{ duration: 0.18 }}
+                role="dialog"
+                aria-label={lang === 'ar' ? 'جميع التصنيفات' : 'All categories'}
+                className="hidden sm:block absolute top-full right-0 rtl:right-auto rtl:left-0 mt-2.5 w-full max-w-[780px] z-40 rounded-[24px] bg-white border border-[#7A0E2A]/15 shadow-[0_24px_60px_rgba(42,10,14,0.18)] p-4"
+              >
+                <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[#7A0E2A]/10">
+                  <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#7A0E2A]">
+                    {lang === 'ar'
+                      ? `جميع التصنيفات (${cravings.length})`
+                      : `ALL CATEGORIES (${cravings.length})`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAllCategoriesOpen(false)}
+                    aria-label={lang === 'ar' ? 'إغلاق' : 'Close categories'}
+                    className="w-7 h-7 rounded-full bg-[#F3E6D3] text-[#7A0E2A] hover:bg-[#F5C518] hover:text-[#1E1414] flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-4 gap-2 max-h-[60vh] overflow-y-auto pr-1">
+                  {cravings.map((c) => {
+                    const active = activeCategory === c.category;
+                    return (
+                      <button
+                        key={`all-desk-${c.id}`}
+                        type="button"
+                        onClick={() => {
+                          onSelectCategory(c.category);
+                          setAllCategoriesOpen(false);
+                        }}
+                        className={`flex items-center gap-2.5 p-2.5 rounded-2xl text-left rtl:text-right border transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#7A0E2A] text-[#F5C518] border-[#7A0E2A] shadow-sm'
+                            : 'bg-[#FBF7F2] text-[#1E1414] border-[#7A0E2A]/10 hover:bg-[#F3E6D3] hover:border-[#7A0E2A]/30'
+                        }`}
+                      >
+                        <DishVisual
+                          item={c.sampleItem}
+                          lang={lang}
+                          variant="bowl"
+                          sizeClass="w-9 h-9 shrink-0"
+                        />
+                        <span className="text-xs font-bold leading-snug min-w-0">
+                          {lang === 'ar' ? c.allLabelAr : c.allLabelEn}{' '}
+                          <span
+                            className={`tabular-nums ${
+                              active ? 'text-[#F3E6D3]/85' : 'text-[#7A6A62]'
+                            }`}
+                          >
+                            · {c.count}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* 3-column Interactive Workbench */}
@@ -1349,16 +1744,19 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
                   const radiusPct = count === 1 ? 0 : count <= 4 ? 30 : 34;
                   const leftPct = 50 + Math.cos(angle) * radiusPct;
                   const topPct = 50 + Math.sin(angle) * radiusPct;
+                  const variantNote = entry.variant
+                    ? ` (${lang === 'ar' ? entry.variant.labelAr : entry.variant.labelEn})`
+                    : '';
 
                   return (
                     <motion.button
-                      key={entry.item.id}
+                      key={entry.cartKey}
                       type="button"
                       initial={{ scale: 0.3, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
                       exit={{ scale: 0.2, opacity: 0 }}
                       transition={{ type: 'spring', stiffness: 360, damping: 20 }}
-                      onClick={() => onRemoveItem(entry.item.id)}
+                      onClick={() => onRemoveItem(entry.cartKey)}
                       style={{
                         left: `${leftPct}%`,
                         top: `${topPct}%`,
@@ -1367,8 +1765,8 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
                       className="absolute group cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7A0E2A] rounded-full"
                       title={
                         lang === 'ar'
-                          ? `إزالة ${entry.item.nameAr}`
-                          : `Tap to remove ${entry.item.nameEn}`
+                          ? `إزالة ${entry.item.nameAr}${variantNote}`
+                          : `Tap to remove ${entry.item.nameEn}${variantNote}`
                       }
                     >
                       <DishVisual
@@ -1405,10 +1803,15 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
           {/* Middle: Active category dishes list */}
           <div className="lg:col-span-5 space-y-3">
             {filteredDishes.map((dish) => {
-              const inCart = tableItems.find((e) => e.item.id === dish.id);
+              const activeVariant = getActiveVariant(dish);
+              const activeCartKey = formatVariantCartKey(dish.id, activeVariant);
+              const inCart = tableItems.find((e) => e.cartKey === activeCartKey);
+              const displayName = getCategoryDisplayName(dish, activeCategory, lang);
+              const displayPrice = activeVariant ? activeVariant.price : dish.price;
+
               return (
                 <div
-                  key={dish.id}
+                  key={`${activeCategory}-${dish.id}`}
                   className="bg-white rounded-[22px] p-3.5 sm:p-4 border border-[#7A0E2A]/10 hover:border-[#7A0E2A]/30 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 flex items-center gap-3.5"
                 >
                   {/* Thumbnail or tasteful maroon plate placeholder (click to zoom lightbox) */}
@@ -1419,8 +1822,8 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
                     }
                     aria-label={
                       lang === 'ar'
-                        ? `عرض صورة أكبر لـ ${dish.nameAr}`
-                        : `View larger image of ${dish.nameEn}`
+                        ? `عرض صورة أكبر لـ ${displayName}`
+                        : `View larger image of ${displayName}`
                     }
                     className="relative group/zoom cursor-zoom-in rounded-2xl shrink-0 focus-visible:outline-2 focus-visible:outline-[#7A0E2A]"
                   >
@@ -1441,18 +1844,64 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
                       <h3 className="font-display text-lg sm:text-xl uppercase text-[#7A0E2A] leading-tight truncate">
-                        {lang === 'ar' ? dish.nameAr : dish.nameEn}
+                        {displayName}
                       </h3>
                       <span className="font-bold text-sm text-[#1E1414] tabular-nums whitespace-nowrap shrink-0">
-                        {formatPrice(dish.price, lang)}
+                        {formatPrice(displayPrice, lang)}
                       </span>
                     </div>
                     <p className="text-xs text-[#7A6A62] line-clamp-2 mt-1 leading-relaxed">
                       {lang === 'ar' ? dish.descAr : dish.descEn}
                     </p>
-                    <div className="flex items-center gap-2 mt-1.5 text-[11px] text-[#7A6A62]">
+
+                    {dish.variants && dish.variants.length > 0 && (
+                      <div
+                        className="flex flex-wrap items-center gap-1.5 mt-2"
+                        role="group"
+                        aria-label={
+                          lang === 'ar'
+                            ? `أحجام ${displayName}`
+                            : `${displayName} options`
+                        }
+                      >
+                        {dish.variants.map((variant) => {
+                          const selected = activeVariant?.labelEn === variant.labelEn;
+                          return (
+                            <button
+                              key={variant.labelEn}
+                              type="button"
+                              onClick={() =>
+                                setSelectedVariants((prev) => ({
+                                  ...prev,
+                                  [dish.id]: variant.labelEn,
+                                }))
+                              }
+                              aria-pressed={selected}
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums border transition-colors cursor-pointer ${
+                                selected
+                                  ? 'bg-[#7A0E2A] text-[#F5C518] border-[#7A0E2A]'
+                                  : 'bg-[#FBF7F2] text-[#7A0E2A] border-[#7A0E2A]/20 hover:border-[#7A0E2A]/50'
+                              }`}
+                            >
+                              {lang === 'ar' ? variant.labelAr : variant.labelEn}{' '}
+                              {variant.price.toFixed(3)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] text-[#7A6A62]">
                       <span>{dish.veg ? (lang === 'ar' ? 'نباتي' : 'Veg') : (lang === 'ar' ? 'حلال' : 'Halal')}</span>
-                      {dish.isSignature && (
+                      {dish.isChefPick && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#F5C518]/30 text-[#7A0E2A] text-[10px] font-bold uppercase tracking-wider">
+                            {lang === 'ar' ? 'اختيار الشيف' : "Chef's pick"}
+                          </span>
+                        </>
+                      )}
+                      {dish.isSignature && !dish.isChefPick && (
                         <>
                           <span aria-hidden="true">·</span>
                           <span className="font-semibold text-[#B0123F]">
@@ -1465,7 +1914,7 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
 
                   <button
                     type="button"
-                    onClick={(e) => handleFlyAdd(dish, e)}
+                    onClick={(e) => handleFlyAdd(dish, e, activeVariant)}
                     className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
                       inCart
                         ? 'bg-[#7A0E2A] text-[#F5C518]'
@@ -1473,8 +1922,8 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
                     }`}
                     aria-label={
                       lang === 'ar'
-                        ? `أضف ${dish.nameAr}`
-                        : `Add ${dish.nameEn} to table`
+                        ? `أضف ${displayName}`
+                        : `Add ${displayName} to table`
                     }
                   >
                     {inCart ? (
@@ -1494,39 +1943,94 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
           </div>
         </div>
 
-        {/* Choose by craving row */}
-        <div className="mt-14 pt-10 border-t border-[#7A0E2A]/12">
+        {/* Choose by craving row + Arrows + Fade Edges */}
+        <div
+          dir={lang === 'ar' ? 'rtl' : 'ltr'}
+          className="mt-14 pt-10 border-t border-[#7A0E2A]/12"
+        >
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#7A6A62] mb-5">
             {lang === 'ar' ? 'اختر حسب رغبتك' : 'CHOOSE BY CRAVING'}
           </p>
-          <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-2">
-            {cravings.map((c) => {
-              const isSelected = activeCategory === c.category && (
-                (c.id === 'c-breakfast' || c.id === 'c-karahi' || c.id === 'c-biryani' || c.id === 'c-bbq' || c.id === 'c-naan' || c.id === 'c-chaat' || c.id === 'c-mojitos' || c.id === 'c-lassi')
-              );
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => onSelectCategory(c.category)}
-                  className={`flex flex-col items-center gap-2 px-4 py-3 rounded-2xl shrink-0 transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-white shadow-md -translate-y-1 border border-[#7A0E2A]/15'
-                      : 'hover:bg-white/60'
-                  }`}
-                >
-                  <DishVisual
-                    item={c.sampleItem}
-                    lang={lang}
-                    variant="bowl"
-                    sizeClass="w-12 h-12"
-                  />
-                  <span className="text-xs font-bold text-[#1E1414] whitespace-nowrap">
-                    {lang === 'ar' ? c.labelAr : c.labelEn}
-                  </span>
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {(lang === 'ar' ? cravingRow.overflow.right : cravingRow.overflow.left) && (
+              <button
+                type="button"
+                onClick={() => cravingRow.scrollByVisualDirection(lang === 'ar' ? 1 : -1)}
+                aria-label={lang === 'ar' ? 'التصنيفات السابقة' : 'Previous craving categories'}
+                className="w-8 h-8 sm:w-10 sm:h-10 rounded-full shrink-0 bg-[#F3E6D3] text-[#7A0E2A] border border-[#7A0E2A]/30 shadow-[0_4px_12px_rgba(42,10,14,0.12)] hover:bg-[#F5C518] hover:border-[#F5C518] hover:text-[#1E1414] transition-colors flex items-center justify-center cursor-pointer"
+              >
+                {lang === 'ar' ? (
+                  <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+                ) : (
+                  <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+                )}
+              </button>
+            )}
+
+            <div className="relative flex-1 min-w-0">
+              {cravingRow.overflow.left && (
+                <div
+                  className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-12 bg-gradient-to-r from-[#FBF7F2] to-transparent z-10"
+                  aria-hidden="true"
+                />
+              )}
+              {cravingRow.overflow.right && (
+                <div
+                  className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-12 bg-gradient-to-l from-[#FBF7F2] to-transparent z-10"
+                  aria-hidden="true"
+                />
+              )}
+
+              <div
+                ref={cravingRow.scrollRef}
+                {...cravingRow.trackHandlers}
+                className="flex items-center gap-3 overflow-x-auto no-scrollbar py-2 px-1 cursor-grab active:cursor-grabbing select-none"
+              >
+                {cravings.map((c) => {
+                  const isSelected = activeCategory === c.category;
+                  return (
+                    <button
+                      key={c.id}
+                      ref={(el) => {
+                        cravingCardRefs.current[c.category] = el;
+                      }}
+                      type="button"
+                      onClick={() => onSelectCategory(c.category)}
+                      className={`flex flex-col items-center gap-2 px-4 py-3 rounded-2xl shrink-0 transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-white shadow-md -translate-y-1 border border-[#7A0E2A]/15'
+                          : 'hover:bg-white/60'
+                      }`}
+                    >
+                      <DishVisual
+                        item={c.sampleItem}
+                        lang={lang}
+                        variant="bowl"
+                        sizeClass="w-12 h-12"
+                      />
+                      <span className="text-xs font-bold text-[#1E1414] whitespace-nowrap">
+                        {lang === 'ar' ? c.labelAr : c.labelEn}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {(lang === 'ar' ? cravingRow.overflow.left : cravingRow.overflow.right) && (
+              <button
+                type="button"
+                onClick={() => cravingRow.scrollByVisualDirection(lang === 'ar' ? -1 : 1)}
+                aria-label={lang === 'ar' ? 'المزيد من التصنيفات' : 'Next craving categories'}
+                className="w-8 h-8 sm:w-10 sm:h-10 rounded-full shrink-0 bg-[#F3E6D3] text-[#7A0E2A] border border-[#7A0E2A]/30 shadow-[0_4px_12px_rgba(42,10,14,0.12)] hover:bg-[#F5C518] hover:border-[#F5C518] hover:text-[#1E1414] transition-colors flex items-center justify-center cursor-pointer"
+              >
+                {lang === 'ar' ? (
+                  <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+                )}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1585,6 +2089,85 @@ export const TableBuilder: React.FC<TableBuilderProps> = ({
                 </button>
               </div>
               {ReceiptContent}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Mobile "All categories" bottom sheet (3 columns) */}
+      <AnimatePresence>
+        {allCategoriesOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="sm:hidden fixed inset-0 z-[95] bg-[#1E1414]/65 backdrop-blur-xs flex items-end"
+            onClick={() => setAllCategoriesOpen(false)}
+          >
+            <motion.div
+              ref={mobileAllCatsSheetRef}
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-label={lang === 'ar' ? 'جميع التصنيفات' : 'All categories'}
+              className="w-full max-h-[82vh] overflow-y-auto rounded-t-[28px] bg-[#FBF7F2] p-4"
+            >
+              <div className="flex items-center justify-between mb-3 px-1">
+                <span className="text-xs font-bold text-[#7A0E2A] uppercase tracking-wider">
+                  {lang === 'ar'
+                    ? `جميع التصنيفات (${cravings.length})`
+                    : `All Categories (${cravings.length})`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAllCategoriesOpen(false)}
+                  className="w-9 h-9 rounded-full bg-[#F3E6D3] text-[#7A0E2A] flex items-center justify-center"
+                  aria-label={lang === 'ar' ? 'إغلاق' : 'Close categories'}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 pb-2">
+                {cravings.map((c) => {
+                  const active = activeCategory === c.category;
+                  return (
+                    <button
+                      key={`all-mob-${c.id}`}
+                      type="button"
+                      onClick={() => {
+                        onSelectCategory(c.category);
+                        setAllCategoriesOpen(false);
+                      }}
+                      className={`flex flex-col items-center gap-1.5 p-2.5 rounded-2xl text-center border transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#7A0E2A] text-[#F5C518] border-[#7A0E2A] shadow-sm'
+                          : 'bg-white text-[#1E1414] border-[#7A0E2A]/12'
+                      }`}
+                    >
+                      <DishVisual
+                        item={c.sampleItem}
+                        lang={lang}
+                        variant="bowl"
+                        sizeClass="w-10 h-10 shrink-0"
+                      />
+                      <span className="text-[11px] font-bold leading-tight">
+                        {lang === 'ar' ? c.allLabelAr : c.allLabelEn}{' '}
+                        <span
+                          className={`tabular-nums ${
+                            active ? 'text-[#F3E6D3]/85' : 'text-[#7A6A62]'
+                          }`}
+                        >
+                          · {c.count}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </motion.div>
           </motion.div>
         )}

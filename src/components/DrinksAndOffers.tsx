@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowRight, Plus, ZoomIn } from 'lucide-react';
-import { CategoryId, MENU_ITEMS, MenuItem } from '../data/menu';
+import { CategoryId, MENU_ITEMS, MenuItem, MenuItemVariant } from '../data/menu';
 import { Language, SITE_DATA } from '../data/site';
 import { formatPrice } from '../utils/formatters';
 import { DishVisual } from './BrandMark';
 
 interface DrinksAndOffersProps {
   lang: Language;
-  onAddToTable: (item: MenuItem, qty?: number) => void;
+  onAddToTable: (item: MenuItem, qty?: number, variant?: MenuItemVariant) => void;
   onJumpToCategory: (category: CategoryId) => void;
   onOpenLightbox: (item: MenuItem, rect: DOMRect) => void;
 }

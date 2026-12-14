@@ -3,10 +3,13 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, ArrowRight, Plus, ZoomIn } from 'lucide-react';
 import {
   CategoryId,
+  getCategoryDisplayName,
+  getItemsForCategory,
   MENU_CATEGORIES,
   MENU_ITEMS,
   MenuCategory,
   MenuItem,
+  MenuItemVariant,
 } from '../data/menu';
 import { Language } from '../data/site';
 import { formatPrice } from '../utils/formatters';
@@ -14,8 +17,9 @@ import { DishVisual, IrfanLogo } from './BrandMark';
 
 interface MenuBookProps {
   lang: Language;
-  onAddToTable: (item: MenuItem, qty?: number) => void;
+  onAddToTable: (item: MenuItem, qty?: number, variant?: MenuItemVariant) => void;
   onOpenLightbox: (item: MenuItem, rect: DOMRect) => void;
+  onSelectCategory?: (category: CategoryId) => void;
 }
 
 interface BookSpread {
@@ -31,13 +35,21 @@ export const MenuBook: React.FC<MenuBookProps> = ({
   lang,
   onAddToTable,
   onOpenLightbox,
+  onSelectCategory,
 }) => {
   const [spreadIdx, setSpreadIdx] = useState(0);
   const [mobilePageSide, setMobilePageSide] = useState<'left' | 'right'>('left');
   const [flipDirection, setFlipDirection] = useState<1 | -1>(1);
+  const [selectedBookVariants, setSelectedBookVariants] = useState<Record<string, string>>({});
   const touchStartX = useRef<number | null>(null);
 
-  // Build book chapters: Cover -> Categories (combine Mojitos + Lassi + Burger cleanly under Drinks & More, or keep individual chapters)
+  const getActiveBookVariant = (item: MenuItem): MenuItemVariant | undefined => {
+    if (!item.variants || item.variants.length === 0) return undefined;
+    const chosen = selectedBookVariants[item.id];
+    return item.variants.find((v) => v.labelEn === chosen) ?? item.variants[0];
+  };
+
+  // Build book chapters: Cover -> All 23 Categories in exact Step 6 order -> Feast
   const spreads: BookSpread[] = useMemo(() => {
     const cover: BookSpread = {
       id: 'cover',
@@ -46,47 +58,14 @@ export const MenuBook: React.FC<MenuBookProps> = ({
       type: 'cover',
     };
 
-    const mainCategories: CategoryId[] = [
-      'breakfast',
-      'chaat',
-      'chicken',
-      'mutton',
-      'beef',
-      'veg',
-      'rice',
-      'grill',
-      'naan',
-    ];
-
-    const categorySpreads: BookSpread[] = mainCategories.map((catId) => {
-      const cat = MENU_CATEGORIES.find((c) => c.id === catId)!;
-      return {
-        id: cat.id,
-        labelEn: cat.cravingLabelEn,
-        labelAr: cat.cravingLabelAr,
-        type: 'category',
-        category: cat,
-        items: MENU_ITEMS.filter((m) => m.category === catId),
-      };
-    });
-
-    const drinksCat = MENU_CATEGORIES.find((c) => c.id === 'mojitos')!;
-    const drinksSpread: BookSpread = {
-      id: 'drinks',
-      labelEn: 'Drinks',
-      labelAr: 'المشروبات',
+    const categorySpreads: BookSpread[] = MENU_CATEGORIES.map((cat) => ({
+      id: cat.id,
+      labelEn: cat.cravingLabelEn,
+      labelAr: cat.cravingLabelAr,
       type: 'category',
-      category: {
-        ...drinksCat,
-        bookTitleEn: 'MOJITOS, LASSI & BURGER',
-        bookTitleAr: 'الموهيتو واللاسي والبرجر',
-        bookIntroEn: 'Freshly muddled mojitos, chilled Punjabi lassi & crispy chicken burger.',
-        bookIntroAr: 'موهيتو طازج، لاسي بارد وبرجر دجاج مقرمش.',
-      },
-      items: MENU_ITEMS.filter(
-        (m) => m.category === 'mojitos' || m.category === 'lassi' || m.category === 'burger'
-      ),
-    };
+      category: cat,
+      items: getItemsForCategory(cat.id),
+    }));
 
     const feast: BookSpread = {
       id: 'feast',
@@ -95,7 +74,7 @@ export const MenuBook: React.FC<MenuBookProps> = ({
       type: 'feast',
     };
 
-    return [cover, ...categorySpreads, drinksSpread, feast];
+    return [cover, ...categorySpreads, feast];
   }, []);
 
   const currentSpread = spreads[spreadIdx];
@@ -105,6 +84,10 @@ export const MenuBook: React.FC<MenuBookProps> = ({
     setFlipDirection(clamped >= spreadIdx ? 1 : -1);
     setSpreadIdx(clamped);
     setMobilePageSide('left');
+    const targetSpread = spreads[clamped];
+    if (targetSpread?.type === 'category' && targetSpread.category) {
+      onSelectCategory?.(targetSpread.category.id);
+    }
   };
 
   const stepNext = () => {
@@ -139,13 +122,21 @@ export const MenuBook: React.FC<MenuBookProps> = ({
     }
   };
 
-  const familyDealItems = useMemo(
-    () =>
-      ['large-chicken-biryani', 'chicken-karahi-1kg', 'mix-grill-meal']
-        .map((id) => MENU_ITEMS.find((m) => m.id === id))
-        .filter((m): m is MenuItem => Boolean(m)),
-    []
-  );
+  const familyDealItems = useMemo(() => {
+    const deals: { item: MenuItem; variant?: MenuItemVariant }[] = [];
+    const karahi = MENU_ITEMS.find((m) => m.id === 'chicken-karahi');
+    if (karahi) {
+      const fullKg = karahi.variants?.find((v) => v.labelEn === 'Full Kg') ?? karahi.variants?.[0];
+      deals.push({ item: karahi, variant: fullKg });
+    }
+    const largeBiryani = MENU_ITEMS.find((m) => m.id === 'large-chicken-biryani');
+    if (largeBiryani) deals.push({ item: largeBiryani });
+    const sajjiPlatter = MENU_ITEMS.find((m) => m.id === 'sajji-platter');
+    if (sajjiPlatter) deals.push({ item: sajjiPlatter });
+    const mixGrill = MENU_ITEMS.find((m) => m.id === 'mix-grill-meal');
+    if (mixGrill) deals.push({ item: mixGrill });
+    return deals;
+  }, []);
 
   // Render Left Page of Spread
   const renderLeftPage = (spread: BookSpread) => {
@@ -197,29 +188,38 @@ export const MenuBook: React.FC<MenuBookProps> = ({
           </div>
 
           <div className="space-y-3 my-5">
-            {familyDealItems.map((deal) => (
-              <div
-                key={deal.id}
-                className="bg-[#2A0A0E]/55 border border-[#F3E6D3]/15 rounded-2xl p-3.5 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="font-display text-lg uppercase text-[#F5C518] truncate">
-                    {lang === 'ar' ? deal.nameAr : deal.nameEn}
-                  </p>
-                  <p className="text-xs text-[#F3E6D3]/75 tabular-nums">
-                    {formatPrice(deal.price, lang)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onAddToTable(deal, 1)}
-                  className="w-8 h-8 rounded-full bg-[#F5C518] text-[#1E1414] flex items-center justify-center shrink-0 cursor-pointer hover:scale-105 transition-transform"
-                  aria-label={`Add ${deal.nameEn}`}
+            {familyDealItems.map(({ item: deal, variant }) => {
+              const dealPrice = variant ? variant.price : deal.price;
+              const dealLabel = variant
+                ? `${lang === 'ar' ? deal.nameAr : deal.nameEn} (${lang === 'ar' ? variant.labelAr : variant.labelEn})`
+                : lang === 'ar'
+                  ? deal.nameAr
+                  : deal.nameEn;
+
+              return (
+                <div
+                  key={`${deal.id}-${variant?.labelEn ?? 'std'}`}
+                  className="bg-[#2A0A0E]/55 border border-[#F3E6D3]/15 rounded-2xl p-3.5 flex items-center justify-between gap-3"
                 >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+                  <div className="min-w-0">
+                    <p className="font-display text-lg uppercase text-[#F5C518] truncate">
+                      {dealLabel}
+                    </p>
+                    <p className="text-xs text-[#F3E6D3]/75 tabular-nums">
+                      {formatPrice(dealPrice, lang)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onAddToTable(deal, 1, variant)}
+                    className="w-8 h-8 rounded-full bg-[#F5C518] text-[#1E1414] flex items-center justify-center shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                    aria-label={`Add ${deal.nameEn}`}
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
 
           <div className="text-[11px] text-[#F3E6D3]/65">
@@ -386,38 +386,80 @@ export const MenuBook: React.FC<MenuBookProps> = ({
 
         {/* Dotted leader menu list */}
         <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 max-h-[380px]">
-          {items.map((item) => (
-            <div key={item.id} className="group flex items-start justify-between gap-2 text-xs">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="font-bold text-[#1E1414] shrink-0">
-                    {lang === 'ar' ? item.nameAr : item.nameEn}
-                  </span>
-                  <span
-                    className="flex-1 border-b border-dotted border-[#7A6A62]/45 translate-y-[-3px]"
-                    aria-hidden="true"
-                  />
-                  <span className="font-bold text-[#7A0E2A] tabular-nums shrink-0">
-                    {formatPrice(item.price, lang)}
-                  </span>
-                </div>
-                {item.descEn && (
-                  <p className="text-[11px] text-[#7A6A62] line-clamp-1 mt-0.5">
-                    {lang === 'ar' ? item.descAr : item.descEn}
-                  </p>
-                )}
-              </div>
+          {items.map((item) => {
+            const activeVariant = getActiveBookVariant(item);
+            const displayName = getCategoryDisplayName(item, cat.id, lang);
+            const displayPrice = activeVariant ? activeVariant.price : item.price;
 
-              <button
-                type="button"
-                onClick={() => onAddToTable(item, 1)}
-                className="w-6 h-6 rounded-full bg-[#7A0E2A]/10 text-[#7A0E2A] hover:bg-[#F5C518] hover:text-[#1E1414] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                aria-label={`Add ${item.nameEn}`}
+            return (
+              <div
+                key={`${cat.id}-${item.id}`}
+                className="group flex items-start justify-between gap-2 text-xs"
               >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ))}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-bold text-[#1E1414] shrink-0">
+                      {displayName}
+                    </span>
+                    {item.isChefPick && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#F5C518]/35 text-[#7A0E2A] text-[9px] font-bold uppercase tracking-wider shrink-0">
+                        {lang === 'ar' ? 'اختيار الشيف' : "Chef's pick"}
+                      </span>
+                    )}
+                    <span
+                      className="flex-1 border-b border-dotted border-[#7A6A62]/45 translate-y-[-3px]"
+                      aria-hidden="true"
+                    />
+                    <span className="font-bold text-[#7A0E2A] tabular-nums shrink-0">
+                      {formatPrice(displayPrice, lang)}
+                    </span>
+                  </div>
+                  {item.descEn && (
+                    <p className="text-[11px] text-[#7A6A62] line-clamp-1 mt-0.5">
+                      {lang === 'ar' ? item.descAr : item.descEn}
+                    </p>
+                  )}
+                  {item.variants && item.variants.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                      {item.variants.map((variant) => {
+                        const selected = activeVariant?.labelEn === variant.labelEn;
+                        return (
+                          <button
+                            key={variant.labelEn}
+                            type="button"
+                            onClick={() =>
+                              setSelectedBookVariants((prev) => ({
+                                ...prev,
+                                [item.id]: variant.labelEn,
+                              }))
+                            }
+                            aria-pressed={selected}
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums border transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-[#7A0E2A] text-[#F5C518] border-[#7A0E2A]'
+                                : 'bg-[#FBF7F2] text-[#7A0E2A] border-[#7A0E2A]/20 hover:border-[#7A0E2A]/50'
+                            }`}
+                          >
+                            {lang === 'ar' ? variant.labelAr : variant.labelEn}{' '}
+                            {variant.price.toFixed(3)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onAddToTable(item, 1, activeVariant)}
+                  className="w-6 h-6 rounded-full bg-[#7A0E2A]/10 text-[#7A0E2A] hover:bg-[#F5C518] hover:text-[#1E1414] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  aria-label={`Add ${displayName}`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
         </div>
       </div>
     );
