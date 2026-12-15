@@ -136,7 +136,7 @@ export default function App() {
 
   const [preloaderDone, setPreloaderDone] = useState(false);
   const [activeSection, setActiveSection] = useState('hero');
-  const [activeCategory, setActiveCategory] = useState<CategoryId>('tea');
+  const [activeCategory, setActiveCategory] = useState<CategoryId>('chicken');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
